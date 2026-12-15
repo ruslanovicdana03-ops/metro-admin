@@ -1,58 +1,94 @@
 
-Initialize Express server with API endp
+const express = require("express");
+const cors = require("cors");
+const crypto = require("crypto");
 
-in
+const app = express();
+app.use(cors());
+app.use(express.json());
 
-X
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
-S
+if (!ADMIN_PASSWORD) {
+  throw new Error("ADMIN_PASSWORD environment variable is required");
+}
 
-1
+const sessions = new Set();
+const players = [];
+const announcements = [];
 
-Extended description
+function requireAdmin(req, res, next) {
+  const token = req.headers.authorization;
 
-Set up Express server with player registration and announcements API.
+  if (!token || !sessions.has(token)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
 
-2
+  next();
+}
 
-3
+app.get("/", (req, res) => {
+  res.send("METRO SERVER ONLINE");
+});
 
-4
+app.post("/api/login", (req, res) => {
+  const { password } = req.body;
 
-5
+  if (password !== ADMIN_PASSWORD) {
+    return res.status(401).json({ error: "Wrong password" });
+  }
 
-6
+  const token = crypto.randomBytes(32).toString("hex");
+  sessions.add(token);
 
-7
+  res.json({ success: true, token });
+});
 
-8
+app.get("/api/players", requireAdmin, (req, res) => {
+  res.json(players);
+});
 
-Message and description suggested by Copilot.
+app.post("/api/register", (req, res) => {
+  const { name } = req.body;
 
-9
+  if (!name || typeof name !== "string" || name.length > 30) {
+    return res.status(400).json({ error: "Invalid name" });
+  }
 
-10
+  const player = {
+    id: crypto.randomUUID(),
+    name,
+    online: true,
+    joined: new Date().toISOString()
+  };
 
-11
+  players.push(player);
+  res.json(player);
+});
 
-12
+app.post("/api/announcement", requireAdmin, (req, res) => {
+  const { message } = req.body;
 
-13
+  if (!message || typeof message !== "string" || message.length > 500) {
+    return res.status(400).json({ error: "Invalid message" });
+  }
 
-14
+  announcements.push({
+    id: crypto.randomUUID(),
+    message,
+    date: new Date().toISOString()
+  });
 
-Commit directly to the main branch
+  res.json({ success: true });
+});
 
-Create a new branch for this commit and start a pull request Learn more about pull requests
+app.get("/api/announcements", (req, res) => {
+  res.json(announcements);
+});
 
-15
+const PORT = process.env.PORT || 3000;
 
-16
+app.listen(PORT, () => {
+  console.log("METRO SERVER running on port " + PORT);
+});
 
-Cancel
-
-17
-
-Commit changes
-
-18
