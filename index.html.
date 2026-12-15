@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>METRO ADMIN</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d16;color:white;font-family:Arial,sans-serif}
+header{background:#111827;padding:20px;border-bottom:1px solid #263247}
+h1{margin:0;color:#48aaff;font-size:25px}
+header p{color:#8997ad;margin-bottom:0}
+main{padding:18px;max-width:850px;margin:auto}
+.card{background:#121c2b;border:1px solid #26364c;border-radius:13px;padding:17px;margin-bottom:15px}
+h2{font-size:18px;margin-top:0}
+.stat{font-size:30px;color:#48aaff;font-weight:bold}
+input,textarea{width:100%;padding:13px;margin:7px 0;background:#080f1b;border:1px solid #34465e;border-radius:8px;color:white}
+button{background:#1688ed;color:white;border:0;border-radius:8px;padding:12px 16px;margin:5px 3px;cursor:pointer}
+button.red{background:#d94150}
+button.gray{background:#35445a}
+.player{padding:12px;border-bottom:1px solid #29364a}
+small{color:#9aabc2}
+#notice{color:#54d69b;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>METRO ADMIN</h1>
+<p>METRO CONTROL SYSTEM • ADMIN PANEL</p>
+</header>
+<main>
+<div class="card">
+<h2>Dashboard</h2>
+<div class="stat" id="count">0</div>
+<small>Players online (demo)</small>
+</div>
+
+<div class="card">
+<h2>Player management</h2>
+<input id="playerName" placeholder="Enter player name">
+<button onclick="addPlayer()">Add demo player</button>
+<div id="players">
+<small>No players connected</small>
+</div>
+</div>
+
+<div class="card">
+<h2>Global announcement</h2>
+<textarea id="message" placeholder="Write announcement..."></textarea>
+<button onclick="announce()">Send announcement</button>
+<p id="notice"></p>
+</div>
+
+<div class="card">
+<h2>System controls</h2>
+<button class="gray" onclick="showStatus()">System status</button>
+<button class="red" onclick="stopDemo()">STOP ALL (demo)</button>
+<p id="status"><small>System ready</small></p>
+</div>
+</main>
+<script>
+let players=[];
+function render(){
+document.getElementById('count').textContent=players.length;
+document.getElementById('players').innerHTML=players.length?
+players.map((p,i)=>`<div class="player">🟢 ${p}
+<button class="red" onclick="removePlayer(${i})">Remove</button></div>`).join(''):
+'<small>No players connected</small>';
+}
+function addPlayer(){
+let n=document.getElementById('playerName').value.trim();
+if(!n)return alert('Enter a name');
+players.push(n);
+document.getElementById('playerName').value='';
+render();
+}
+function removePlayer(i){
+players.splice(i,1);render();
+}
+function announce(){
+let m=document.getElementById('message').value.trim();
+if(!m)return alert('Write a message');
+document.getElementById('notice').textContent='Demo announcement: '+m;
+}
+function showStatus(){
+document.getElementById('status').textContent='Interface is running. Server is not connected.';
+}
+function stopDemo(){
+document.getElementById('status').textContent='Demo stopped. No real players or sounds were affected.';
+}
+render();
+</script>
+</body>
+</html>
