@@ -1,8 +1,6 @@
 
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  {
+<style>
+* {
     box-sizing: border-box;
 }
 
@@ -14,91 +12,131 @@ body {
     font-family: Arial, sans-serif;
 }
 
+header {
+    padding: 22px;
+    background: #101a2c;
+    border-bottom: 1px solid #263650;
+}
+
+h1 {
+    margin: 0;
+    color: #49a8ff;
+    letter-spacing: 3px;
+}
+
+main {
+    max-width: 850px;
+    margin: 35px auto;
+    padding: 15px;
+}
+
+.panel {
+    background: #111d30;
+    border: 1px solid #263b59;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+
+h2 {
+    margin-top: 0;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    margin: 7px 0;
+    background: #080f1d;
+    border: 1px solid #304765;
+    border-radius: 8px;
+    color: white;
+}
+
+button {
+    padding: 13px 17px;
+    border: 0;
+    border-radius: 8px;
+    background: #1689ed;
+    color: white;
+    font-weight: bold;
+    margin: 5px;
+    cursor: pointer;
+}
+
+.server {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0a1424;
+    padding: 14px;
+    border-radius: 9px;
+    margin: 10px 0;
+}
+
+.status {
+    color: #36db88;
+}
+
+#game {
+    display: none;
+}
+
 .metro-ui {
     position: fixed;
     inset: 0;
     pointer-events: none;
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>METRO ADMIN</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#080d18;color:white;font-family:Arial,sans-serif}
-header{padding:22px;background:#101a2c;border-bottom:1px solid #263650}
-h1{margin:0;color:#49a8ff;letter-spacing:3px}
-main{max-width:850px;margin:35px auto;padding:15px}
-.panel{background:#111d30;border:1px solid #263b59;border-radius:14px;padding:20px;margin-bottom:18px}
-h2{margin-top:0}
-input{width:100%;padding:14px;margin:7px 0;background:#080f1d;border:1px solid #304765;border-radius:8px;color:white}
-button{padding:13px 17px;border:0;border-radius:8px;background:#1689ed;color:white;font-weight:bold;margin:5px;cursor:pointer}
-.server{display:flex;justify-content:space-between;align-items:center;background:#0a1424;padding:14px;border-radius:9px;margin:10px 0}
-.status{color:#36db88}
-#game{display:none}
+}
+
+.top-panel {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+    padding: 15px;
+    background: rgba(10, 20, 35, 0.9);
+    border: 1px solid #2876a8;
+    border-radius: 12px;
+}
+
+.metro-title {
+    font-size: 21px;
+    font-weight: bold;
+    color: #48baff;
+}
+
+.metro-info {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #b5cce0;
+}
+
+.train-controls {
+    position: absolute;
+    bottom: 25px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+.train-controls button {
+    width: 100px;
+    height: 55px;
+    background: #102c45;
+    border: 1px solid #2998dc;
+    border-radius: 12px;
+    color: white;
+    font-size: 17px;
+}
+
+.speed-panel {
+    position: absolute;
+    bottom: 25px;
+    left: 20px;
+    padding: 15px;
+    background: rgba(10, 20, 35, 0.9);
+    border-radius: 12px;
+    border: 1px solid #2876a8;
+}
 </style>
-</head>
-<body>
-<header>
-<h1>METRO ADMIN</h1>
-<small>REMOTE METRO CONTROL</small>
-</header>
-<main>
-<section id="menu">
-<div class="panel">
-<h2>Авторизация</h2>
-<input id="username" placeholder="Имя пользователя">
-<input id="password" type="password" placeholder="Пароль">
-<button onclick="login()">Войти</button>
-<button onclick="register()">Регистрация</button>
-<p id="message"></p>
-</div>
-<div class="panel">
-<h2>Игровые серверы</h2>
-<div id="servers"></div>
-</div>
-</section>
-<section id="game" class="panel">
-<h2>METRO PLAYER</h2>
-<p>Ты подключился к серверу.</p>
-<p id="welcome"></p>
-<button onclick="leave()">Выйти</button>
-</section>
-</main>
-<script>
-let users=JSON.parse(localStorage.getItem("metro_users")||"{}");
-let current=null;
-let selected=1;
-function register(){
-let n=username.value.trim(),p=password.value;
-if(!n||!p){message.textContent="Заполни все поля";return}
-if(users[n]){message.textContent="Имя уже занято";return}
-users[n]=p;
-localStorage.setItem("metro_users",JSON.stringify(users));
-message.textContent="Регистрация выполнена. Теперь войди.";
-}
-function login(){
-let n=username.value.trim(),p=password.value;
-if(users[n]!==p){message.textContent="Неверный логин или пароль";return}
-current=n;
-message.textContent="Вход выполнен";
-}
-function join(id){
-if(!current){message.textContent="Сначала войди в аккаунт";return}
-selected=id;
-menu.style.display="none";
-game.style.display="block";
-welcome.textContent=current+" | Сервер №"+id;
-}
-function leave(){
-game.style.display="none";
-menu.style.display="block";
-}
-function drawServers(){
-servers.innerHTML="";
-for(let i=1;i<=4;i++){
-servers.innerHTML+=`<div class="server"><span>Сервер №${i} <span class="status">● Онлайн</span></span><button onclick="join(${i})">Играть</button></div>`;
-}
-}
-drawServers();
-</script>
-</body>
-</html>
