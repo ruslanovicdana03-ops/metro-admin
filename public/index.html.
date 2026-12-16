@@ -1,13 +1,16 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#090d16">
-<title>METRO ADMIN</title>
-</head>
-<body>
-<h1>METRO ADMIN</h1>
-<p>Сервер подключён.</p>
-</body>
-</html>
+
+{
+  "name": "metro-admin",
+  "version": "1.0.0",
+  "description": "METRO ADMIN server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "ws": "^8.18.3",
+    "express-session": "^1.18.2",
+    "express-rate-limit": "^8.1.0"
+  }
+}
