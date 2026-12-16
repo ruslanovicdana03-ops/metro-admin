@@ -10,19 +10,21 @@ const wss = new WebSocket.Server({ server });
 app.use(express.static("public"));
 app.use(express.json());
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-
-if (!ADMIN_PASSWORD) {
-  console.error("ADMIN_PASSWORD is not configured!");
-  process.exit(1);
-}
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 
 app.get("/", (req, res) => {
   res.sendFile(__dirname + "/public/index.html");
 });
 
 app.post("/api/login", (req, res) => {
-  const { password } = req.body;
+  const { password } = req.body || {};
+
+  if (!ADMIN_PASSWORD) {
+    return res.status(503).json({
+      success: false,
+      message: "Admin password is not configured"
+    });
+  }
 
   if (password !== ADMIN_PASSWORD) {
     return res.status(401).json({
@@ -45,10 +47,6 @@ wss.on("connection", (ws) => {
     type: "connected",
     id
   }));
-
-  ws.on("message", (message) => {
-    console.log("Player message:", message.toString());
-  });
 
   ws.on("close", () => {
     players.delete(id);
