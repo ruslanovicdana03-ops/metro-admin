@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090d16">
 <title>METRO ADMIN</title>
 </head>
 <body>
@@ -11,4 +12,5 @@
 <p>Сервер подключён.</p>
 </body>
 </html>
+
 
