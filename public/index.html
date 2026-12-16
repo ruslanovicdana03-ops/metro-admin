@@ -3,17 +3,18 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>METRO PLAYER 3D</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#080d16;color:white;font-family:Arial;overflow:hidden}
-#menu{padding:20px}
+#menu{padding:20px;height:100vh;overflow:auto}
 input{padding:12px;width:100%;margin:6px 0}
 button{padding:13px;background:#087fd1;color:white;border:0;border-radius:9px;font-weight:bold}
 .panel{background:#142238;padding:15px;border-radius:12px;margin:10px 0}
 #game{display:none}
-#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
 .hud{position:fixed;top:12px;left:12px;background:#101d30dd;padding:12px;border-radius:10px;z-index:2}
 .controls{position:fixed;bottom:20px;right:12px;display:flex;flex-direction:column;gap:9px;z-index:3}
 .controls button{width:100px;height:55px;font-size:16px}
@@ -21,11 +22,13 @@ button{padding:13px;background:#087fd1;color:white;border:0;border-radius:9px;fo
 #leave{position:fixed;top:12px;right:12px;z-index:4}
 </style>
 </head>
+
 <body>
 
 <section id="menu">
-<h1>METRO ADMIN</h1>
+<h1>METRO PLAYER 3D</h1>
 <p>REMOTE METRO CONTROL</p>
+
 <div class="panel">
 <h3>Авторизация</h3>
 <input id="username" placeholder="Имя пользователя">
@@ -34,6 +37,7 @@ button{padding:13px;background:#087fd1;color:white;border:0;border-radius:9px;fo
 <button onclick="login()">Войти</button>
 <p id="message"></p>
 </div>
+
 <div class="panel">
 <h3>Игровые серверы</h3>
 <div id="servers"></div>
@@ -42,15 +46,19 @@ button{padding:13px;background:#087fd1;color:white;border:0;border-radius:9px;fo
 
 <section id="game">
 <canvas id="view"></canvas>
+
 <div class="hud">
 <b>METRO PLAYER 3D</b>
 <div>Сервер №<span id="server">1</span></div>
 <div>Камера: сзади</div>
 </div>
+
 <button id="leave" onclick="leave()">Выйти</button>
+
 <div class="speed">
 Скорость: <b id="speed">0</b> км/ч
 </div>
+
 <div class="controls">
 <button onclick="accelerate()">+ ГАЗ</button>
 <button onclick="brake()">ТОРМОЗ</button>
@@ -64,123 +72,167 @@ let current=null;
 let trainSpeed=0;
 
 function register(){
-let n=document.getElementById("username").value.trim();
-let p=document.getElementById("password").value;
-if(!n||!p){message.textContent="Заполни поля";return}
-if(users[n]){message.textContent="Имя занято";return}
+const n=document.getElementById("username").value.trim();
+const p=document.getElementById("password").value;
+
+if(!n||!p){
+message.textContent="Заполни поля";
+return;
+}
+if(users[n]){
+message.textContent="Имя занято";
+return;
+}
+
 users[n]=p;
 localStorage.setItem("metro_users",JSON.stringify(users));
 message.textContent="Регистрация выполнена";
 }
 
 function login(){
-let n=username.value.trim();
-let p=password.value;
-if(users[n]!==p){message.textContent="Неверный логин или пароль";return}
+const n=username.value.trim();
+const p=password.value;
+
+if(users[n]!==p){
+message.textContent="Неверный логин или пароль";
+return;
+}
+
 current=n;
 message.textContent="Вход выполнен";
 }
 
 function join(id){
-if(!current){message.textContent="Сначала войди";return}
+if(!current){
+message.textContent="Сначала войди";
+return;
+}
+
 document.getElementById("server").textContent=id;
 document.getElementById("menu").style.display="none";
 document.getElementById("game").style.display="block";
-start3D();
+
+requestAnimationFrame(()=>{
+window.start3D();
+});
 }
 
 function leave(){
 trainSpeed=0;
 document.getElementById("game").style.display="none";
 document.getElementById("menu").style.display="block";
+window.stop3D();
 }
 
-function accelerate(){trainSpeed=Math.min(80,trainSpeed+5)}
-function brake(){trainSpeed=Math.max(0,trainSpeed-5)}
-function stopTrain(){trainSpeed=0}
+function accelerate(){
+trainSpeed=Math.min(80,trainSpeed+5);
+}
+
+function brake(){
+trainSpeed=Math.max(0,trainSpeed-5);
+}
+
+function stopTrain(){
+trainSpeed=0;
+}
 
 for(let i=1;i<=4;i++){
-servers.innerHTML+=`<div class="panel">Сервер №${i} <button onclick="join(${i})">Играть</button></div>`;
+servers.innerHTML+=`
+<div class="panel">
+Сервер №${i}
+<button onclick="join(${i})">Играть</button>
+</div>`;
 }
 </script>
 
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 let scene,camera,renderer,train;
-let lastTime=0;
 let running=false;
+let lastTime=0;
 
-function start3D(){
+window.start3D=function(){
+
 if(running)return;
-running=true;
+
+try{
+const canvas=document.getElementById("view");
 
 scene=new THREE.Scene();
 scene.background=new THREE.Color(0x101824);
-scene.fog=new THREE.Fog(0x101824,25,100);
+scene.fog=new THREE.Fog(0x101824,30,150);
 
-camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,500);
-camera.position.set(0,4,9);
+camera=new THREE.PerspectiveCamera(
+70,innerWidth/innerHeight,0.1,600
+);
 
 renderer=new THREE.WebGLRenderer({
-canvas:document.getElementById("view"),
+canvas:canvas,
 antialias:true
 });
+
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.setSize(innerWidth,innerHeight);
 
 scene.add(new THREE.HemisphereLight(0xb8d9ff,0x25202a,2));
 
-let light=new THREE.DirectionalLight(0xffffff,2);
-light.position.set(5,10,5);
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(5,15,10);
 scene.add(light);
 
-// Пол тоннеля
-let floor=new THREE.Mesh(
-new THREE.BoxGeometry(12,0.5,500),
+// Пол
+const floor=new THREE.Mesh(
+new THREE.BoxGeometry(12,0.5,600),
 new THREE.MeshStandardMaterial({color:0x333943})
 );
 floor.position.set(0,-0.5,-200);
 scene.add(floor);
 
 // Стены
-let wallMaterial=new THREE.MeshStandardMaterial({color:0x293342});
-for(let x of [-5,5]){
-let wall=new THREE.Mesh(
-new THREE.BoxGeometry(0.5,7,500),wallMaterial
+const wallMaterial=new THREE.MeshStandardMaterial({color:0x293342});
+
+for(const x of [-5,5]){
+const wall=new THREE.Mesh(
+new THREE.BoxGeometry(0.5,7,600),
+wallMaterial
 );
 wall.position.set(x,3,-200);
 scene.add(wall);
 }
 
 // Потолок
-let roof=new THREE.Mesh(
-new THREE.BoxGeometry(10,0.4,500),
+const roof=new THREE.Mesh(
+new THREE.BoxGeometry(10,0.4,600),
 new THREE.MeshStandardMaterial({color:0x182333})
 );
 roof.position.set(0,6.5,-200);
 scene.add(roof);
 
 // Рельсы
-let railMaterial=new THREE.MeshStandardMaterial({
+const railMaterial=new THREE.MeshStandardMaterial({
 color:0xaeb8c5,
 metalness:0.8,
 roughness:0.3
 });
 
-for(let x of [-1.1,1.1]){
-let rail=new THREE.Mesh(
-new THREE.BoxGeometry(0.13,0.15,500),railMaterial
+for(const x of [-1.1,1.1]){
+const rail=new THREE.Mesh(
+new THREE.BoxGeometry(0.13,0.15,600),
+railMaterial
 );
 rail.position.set(x,-0.05,-200);
 scene.add(rail);
 }
 
 // Шпалы
-for(let z=5;z>-450;z-=2){
-let sleeper=new THREE.Mesh(
+const sleeperMaterial=new THREE.MeshStandardMaterial({color:0x655044});
+
+for(let z=5;z>-550;z-=2){
+const sleeper=new THREE.Mesh(
 new THREE.BoxGeometry(3,0.16,0.4),
-new THREE.MeshStandardMaterial({color:0x655044})
+sleeperMaterial
 );
 sleeper.position.set(0,-0.12,z);
 scene.add(sleeper);
@@ -191,40 +243,35 @@ train=new THREE.Group();
 scene.add(train);
 
 function part(w,h,d,x,y,z,color){
-let mesh=new THREE.Mesh(
+const mesh=new THREE.Mesh(
 new THREE.BoxGeometry(w,h,d),
-new THREE.MeshStandardMaterial({color,metalness:0.35,roughness:0.4})
+new THREE.MeshStandardMaterial({
+color:color,
+metalness:0.3,
+roughness:0.4
+})
 );
 mesh.position.set(x,y,z);
 train.add(mesh);
 return mesh;
 }
 
-// Основной корпус
 part(2.5,2.5,8,0,1.4,0,0xc7d0da);
-
-// Крыша
 part(2.4,0.2,7.8,0,2.75,0,0x25394d);
-
-// Передняя кабина
 part(2.35,1.1,0.15,0,2,-4.05,0x152f49);
-
-// Переднее стекло
 part(1.9,0.75,0.08,0,2.05,-4.15,0x3e9ec4);
 
-// Боковые окна
-for(let z of [-2.8,-0.8,1.2,3]){
-for(let x of [-1.27,1.27]){
-let windowPart=part(0.06,0.9,1.1,x,2,z,0x367eaa);
+for(const z of [-2.8,-0.8,1.2,3]){
+for(const x of [-1.27,1.27]){
+part(0.06,0.9,1.1,x,2,z,0x367eaa);
 }
 }
 
-// Нижняя часть
 part(2.3,0.35,7.5,0,0.15,0,0x26374a);
 
 // Фары
-for(let x of [-0.8,0.8]){
-let lamp= new THREE.Mesh(
+for(const x of [-0.8,0.8]){
+const lamp=new THREE.Mesh(
 new THREE.BoxGeometry(0.3,0.3,0.1),
 new THREE.MeshBasicMaterial({color:0xfff2b0})
 );
@@ -233,9 +280,9 @@ train.add(lamp);
 }
 
 // Колёса
-for(let z of [-2.7,2.7]){
-for(let x of [-1.25,1.25]){
-let wheel=new THREE.Mesh(
+for(const z of [-2.7,2.7]){
+for(const x of [-1.25,1.25]){
+const wheel=new THREE.Mesh(
 new THREE.CylinderGeometry(0.4,0.4,0.18,20),
 new THREE.MeshStandardMaterial({color:0x151515,metalness:0.6})
 );
@@ -247,39 +294,53 @@ train.add(wheel);
 
 train.position.set(0,0,0);
 
+running=true;
+lastTime=0;
 animate(0);
+
+console.log("METRO 3D STARTED");
+
+}catch(error){
+console.error("METRO 3D ERROR:",error);
 }
+};
+
+window.stop3D=function(){
+running=false;
+};
 
 function animate(time){
 if(!running)return;
+
 requestAnimationFrame(animate);
 
-let dt=Math.min((time-lastTime)/1000,0.05);
+const dt=lastTime?Math.min((time-lastTime)/1000,0.05):0;
 lastTime=time;
 
-// Движение поезда
 if(train){
 train.position.z-=trainSpeed*dt*0.35;
-}
 
-// Камера за поездом
-if(train){
-camera.position.x=0;
-camera.position.y=4;
-camera.position.z=train.position.z+10;
+camera.position.set(
+0,4,train.position.z+10
+);
+
 camera.lookAt(0,1,train.position.z-5);
 }
 
-document.getElementById("speed").textContent=Math.round(trainSpeed);
+document.getElementById("speed").textContent=
+Math.round(trainSpeed);
+
 renderer.render(scene,camera);
 }
 
-addEventListener("resize",()=>{
+window.addEventListener("resize",()=>{
 if(!camera||!renderer)return;
+
 camera.aspect=innerWidth/innerHeight;
 camera.updateProjectionMatrix();
 renderer.setSize(innerWidth,innerHeight);
 });
+
 </script>
 </body>
 </html>
