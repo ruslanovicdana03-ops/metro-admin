@@ -1,111 +1,76 @@
+
 * {
     box-sizing: border-box;
-    margin: 0;
-    padding: 0;
 }
 
 body {
-    background: #080d18;
+    margin: 0;
+    padding: 0;
+    background: #080d16;
     color: white;
     font-family: Arial, sans-serif;
-    overflow: hidden;
 }
 
-button {
-    border: none;
-    border-radius: 9px;
-    padding: 13px 18px;
-    background: #1689ed;
-    color: white;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-button:active {
-    transform: scale(0.96);
-}
-
-input {
-    background: #101a2c;
-    color: white;
-    border: 1px solid #304765;
-    border-radius: 8px;
-    padding: 13px;
-}
-
-.panel {
-    background: #111d30;
-    border: 1px solid #263b59;
-    border-radius: 14px;
-    padding: 20px;
-}
-
-#game {
-    display: none;
-    width: 100vw;
-    height: 100vh;
-}
-
-#world {
-    width: 100%;
-    height: 100%;
-    display: block;
-    touch-action: none;
-}
-
-.game-ui {
-    position: absolute;
+.metro-ui {
+    position: fixed;
     inset: 0;
     pointer-events: none;
 }
 
-.game-ui button {
+.top-panel {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+    padding: 15px;
+    background: rgba(10, 20, 35, 0.9);
+    border: 1px solid #2876a8;
+    border-radius: 12px;
+}
+
+.metro-title {
+    font-size: 21px;
+    font-weight: bold;
+    color: #48baff;
+}
+
+.metro-info {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #b5cce0;
+}
+
+.train-controls {
+    position: absolute;
+    bottom: 25px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     pointer-events: auto;
 }
 
-.controls {
+.train-controls button {
+    width: 100px;
+    height: 55px;
+    border: 1px solid #2998dc;
+    border-radius: 12px;
+    background: #102c45;
+    color: white;
+    font-size: 17px;
+    font-weight: bold;
+}
+
+.train-controls button:active {
+    background: #176ba0;
+}
+
+.speed-panel {
     position: absolute;
     bottom: 25px;
     left: 20px;
-    display: grid;
-    grid-template-columns: repeat(3, 55px);
-    gap: 7px;
-}
-
-.controls button {
-    height: 55px;
-    background: #1689edcc;
-    font-size: 20px;
-    touch-action: none;
-}
-
-#adminPanel {
-    position: absolute;
-    top: 15px;
-    right: 15px;
-    width: 260px;
-    max-height: 80vh;
-    overflow-y: auto;
-    background: #101a2c;
-    border: 1px solid #49a8ff;
-    border-radius: 12px;
     padding: 15px;
-    display: none;
-    pointer-events: auto;
+    background: rgba(10, 20, 35, 0.9);
+    border-radius: 12px;
+    border: 1px solid #2876a8;
 }
-
-#adminPanel button {
-    width: 100%;
-    margin: 5px 0;
-}
-
-@media (max-width: 600px) {
-    .controls {
-        bottom: 15px;
-        left: 10px;
-    }
-
-    #adminPanel {
-        width: 210px;
-    }
-  }
