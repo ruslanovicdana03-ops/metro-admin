@@ -1,1 +1,428 @@
 
+"use strict";
+
+// METRO PLAYER 3D - VISUAL VERSION 2
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101a28);
+scene.fog = new THREE.Fog(0x101a28, 65, 180);
+
+const camera = new THREE.PerspectiveCamera(
+  65, innerWidth / innerHeight, 0.1, 300
+);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: "high-performance"
+});
+
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+document.body.appendChild(renderer.domElement);
+
+// LIGHTING
+
+scene.add(new THREE.HemisphereLight(0xc5d9ff, 0x24202a, 1.7));
+
+const sunlight = new THREE.DirectionalLight(0xffe5c4, 2.2);
+sunlight.position.set(-15, 25, 20);
+sunlight.castShadow = true;
+sunlight.shadow.mapSize.set(2048, 2048);
+sunlight.shadow.camera.left = -35;
+sunlight.shadow.camera.right = 35;
+sunlight.shadow.camera.top = 35;
+sunlight.shadow.camera.bottom = -35;
+scene.add(sunlight);
+
+// PROCEDURAL TEXTURES
+
+function makeTexture(base, grout, tileSize = 128) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = grout;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const size = tileSize;
+
+  for (let y = 0; y < 512; y += size) {
+    for (let x = 0; x < 512; x += size) {
+      const variation = Math.random() * 12 - 6;
+      ctx.fillStyle = base;
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+
+      ctx.fillStyle = `rgba(255,255,255,${0.025 + Math.random()*0.04})`;
+      ctx.fillRect(x + 5, y + 5, size - 10, 3);
+
+      ctx.fillStyle = `rgba(0,0,0,${0.025 + Math.random()*0.04})`;
+      ctx.fillRect(x + 5, y + size - 8, size - 10, 3);
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return texture;
+}
+
+const floorTexture = makeTexture("#777d82", "#353b42", 64);
+floorTexture.repeat.set(5, 20);
+
+const wallTexture = makeTexture("#c1c4c5", "#737b82", 128);
+wallTexture.repeat.set(5, 12);
+
+// MATERIALS
+
+const floorMat = new THREE.MeshStandardMaterial({
+  map: floorTexture,
+  roughness: 0.24,
+  metalness: 0.12
+});
+
+const wallMat = new THREE.MeshStandardMaterial({
+  map: wallTexture,
+  roughness: 0.7
+});
+
+const metalMat = new THREE.MeshStandardMaterial({
+  color: 0x89949d,
+  metalness: 0.85,
+  roughness: 0.22
+});
+
+const darkMat = new THREE.MeshStandardMaterial({
+  color: 0x101820,
+  metalness: 0.55,
+  roughness: 0.3
+});
+
+const yellowMat = new THREE.MeshStandardMaterial({
+  color: 0xffc629,
+  roughness: 0.55
+});
+
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0x8dbbd0,
+  metalness: 0.4,
+  roughness: 0.12,
+  transparent: true,
+  opacity: 0.82
+});
+
+const lightMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  emissive: 0xffffff,
+  emissiveIntensity: 2
+});
+
+// OBJECT CREATOR
+
+function box(w, h, d, x, y, z, mat, parent = scene) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d), mat
+  );
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// STATION
+
+box(34, 0.5, 120, 0, -0.3, 0, floorMat);
+
+box(0.8, 13, 120, -17, 6, 0, wallMat);
+box(0.8, 13, 120, 17, 6, 0, wallMat);
+
+box(34, 0.8, 120, 0, 13, 0, darkMat);
+
+// PLATFORM
+
+box(9, 0.5, 120, -7, 0, 0, wallMat);
+box(9, 0.5, 120, 7, 0, 0, wallMat);
+
+// SAFETY STRIPS
+
+box(0.22, 0.06, 120, -3, 0.29, 0, yellowMat);
+box(0.22, 0.06, 120, 3, 0.29, 0, yellowMat);
+
+// WALL DECORATION
+
+for (let z = -50; z <= 50; z += 10) {
+  box(0.12, 0.4, 10, -16.5, 4, z, yellowMat);
+  box(0.12, 0.4, 10, 16.5, 4, z, yellowMat);
+}
+
+// COLUMNS
+
+for (let z = -48; z <= 48; z += 16) {
+  for (const x of [-12, 12]) {
+    box(1.4, 11, 1.4, x, 5.2, z, metalMat);
+    box(2, 0.4, 2, x, 10.8, z, darkMat);
+    box(2, 0.35, 2, x, 0, z, metalMat);
+  }
+}
+
+// RAILS
+
+for (const x of [-1.5, 1.5]) {
+  box(0.16, 0.2, 120, x, 0, 0, metalMat);
+}
+
+const sleeperMat = new THREE.MeshStandardMaterial({
+  color: 0x463a32,
+  roughness: 0.95
+});
+
+for (let z = -58; z <= 58; z += 2) {
+  box(5, 0.2, 0.38, 0, -0.12, z, sleeperMat);
+}
+
+// CEILING LIGHTS
+
+for (let z = -48; z <= 48; z += 12) {
+  box(6, 0.12, 1.8, 0, 12.45, z, lightMat);
+
+  const lamp = new THREE.PointLight(0xffe8d0, 35, 25);
+  lamp.position.set(0, 10.8, z);
+  scene.add(lamp);
+}
+
+// SIGN BOARDS
+
+function makeSign(text, z) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#102a40";
+  ctx.fillRect(0, 0, 512, 128);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 48px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(text, 256, 80);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const signMat = new THREE.MeshBasicMaterial({
+    map: texture
+  });
+
+  box(8, 2.2, 0.25, 0, 9, z, darkMat);
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.7, 1.9),
+    signMat
+  );
+
+  sign.position.set(0, 9, z + 0.15);
+  scene.add(sign);
+}
+
+makeSign("ЦЕНТРАЛЬНАЯ", -20);
+makeSign("METRO  •  EXIT", 25);
+
+// TRAIN
+
+const train = new THREE.Group();
+scene.add(train);
+
+const trainBodyMat = new THREE.MeshPhysicalMaterial({
+  color: 0x155d91,
+  metalness: 0.65,
+  roughness: 0.25,
+  clearcoat: 0.7,
+  clearcoatRoughness: 0.2
+});
+
+box(5.5, 3.6, 27, 0, 2.1, 0, trainBodyMat, train);
+box(5.55, 0.6, 27.1, 0, 0.55, 0, darkMat, train);
+
+// Roof
+
+box(5.3, 0.25, 26.5, 0, 4.0, 0, metalMat, train);
+
+// WINDOWS AND DOORS
+
+for (const side of [-1, 1]) {
+  for (let z = -10; z <= 10; z += 5) {
+    box(
+      0.05, 1.25, 3.3,
+      side * 2.78, 2.65, z,
+      glassMat, train
+    );
+
+    box(
+      0.08, 1.8, 0.12,
+      side * 2.82, 2.3, z - 1.8,
+      metalMat, train
+    );
+  }
+
+  for (let z = -5; z <= 5; z += 10) {
+    box(
+      0.09, 2.5, 1.1,
+      side * 2.82, 1.9, z,
+      darkMat, train
+    );
+  }
+}
+
+// TRAIN FRONT
+
+box(5.3, 3.0, 0.3, 0, 2, 13.6, metalMat, train);
+box(4.2, 1.1, 0.12, 0, 2.8, 13.8, darkMat, train);
+
+for (const x of [-1.8, 1.8]) {
+  const lamp = new THREE.PointLight(0xffffff, 7, 16);
+  lamp.position.set(x, 1.25, 14);
+  train.add(lamp);
+
+  box(0.5, 0.35, 0.12, x, 1.25, 13.9, lightMat, train);
+}
+
+// WHEELS
+
+for (const side of [-1, 1]) {
+  for (const z of [-9, 9]) {
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.48, 0.28, 24),
+      darkMat
+    );
+
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(side * 2.65, 0.5, z);
+    train.add(wheel);
+  }
+}
+
+train.position.set(0, 0, -27);
+
+// PLAYER
+
+const player = new THREE.Group();
+scene.add(player);
+
+const playerBody = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.36, 0.8, 5, 12),
+  new THREE.MeshStandardMaterial({
+    color: 0x235da4,
+    roughness: 0.8
+  })
+);
+
+playerBody.position.y = 1.05;
+player.add(playerBody);
+
+const head = new THREE.Mesh(
+  new THREE.SphereGeometry(0.28, 24, 24),
+  new THREE.MeshStandardMaterial({
+    color: 0xc99472,
+    roughness: 0.8
+  })
+);
+
+head.position.y = 1.85;
+player.add(head);
+
+player.position.set(-7, 0.35, 10);
+
+// CAMERA
+
+camera.position.set(-3, 5, 17);
+
+// CONTROLS
+
+const keys = {};
+
+function bindButton(id, key) {
+  const button = document.getElementById(id);
+  if (!button) return;
+
+  button.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    keys[key] = true;
+  });
+
+  const release = () => keys[key] = false;
+
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("pointerleave", release);
+}
+
+bindButton("forward", "w");
+bindButton("back", "s");
+bindButton("left", "a");
+bindButton("right", "d");
+
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// GAME LOOP
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const speed = 0.14;
+
+  if (keys.w) player.position.z -= speed;
+  if (keys.s) player.position.z += speed;
+  if (keys.a) player.position.x -= speed;
+  if (keys.d) player.position.x += speed;
+
+  player.position.x = THREE.MathUtils.clamp(
+    player.position.x, -10, 10
+  );
+
+  player.position.z = THREE.MathUtils.clamp(
+    player.position.z, -55, 55
+  );
+
+  const target = new THREE.Vector3(
+    player.position.x - 3,
+    player.position.y + 4,
+    player.position.z + 7
+  );
+
+  camera.position.lerp(target, 0.07);
+
+  camera.lookAt(
+    player.position.x,
+    player.position.y + 1,
+    player.position.z
+  );
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// RESIZE
+
+window.addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const status = document.getElementById("status");
+if (status) status.textContent = "METRO WORLD V2 ONLINE";
