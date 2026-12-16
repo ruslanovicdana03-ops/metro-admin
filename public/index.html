@@ -1,53 +1,211 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>METRO ADMIN</title>
 <style>
 *{box-sizing:border-box}
 body{
-  margin:0;
-  background:#090d16;
-  color:white;
-  font-family:Arial,sans-serif;
+margin:0;background:#080d18;color:#eaf1ff;
+font-family:Arial,sans-serif
 }
 header{
-  padding:22px;
-  background:#111827;
-  border-bottom:1px solid #263247;
+padding:20px;background:#101a2c;
+border-bottom:1px solid #263750
 }
 h1{margin:0;color:#55aaff}
-main{padding:20px;max-width:900px;margin:auto}
+main{max-width:850px;margin:auto;padding:18px}
 .card{
-  background:#151e2e;
-  padding:20px;
-  border-radius:12px;
-  margin-bottom:15px;
+background:#121e32;padding:20px;
+border:1px solid #263750;
+border-radius:13px;margin-bottom:16px
 }
 .status{color:#ffb84d}
-button{
-  background:#2479e8;
-  color:white;
-  border:0;
-  padding:12px 18px;
-  border-radius:8px;
+.online{color:#45dc91}
+input{
+width:100%;padding:13px;background:#080f1e;
+color:white;border:1px solid #354765;
+border-radius:8px;margin:8px 0
 }
+button{
+padding:13px 17px;border:0;border-radius:8px;
+background:#2479e8;color:white;font-weight:bold;
+margin:5px;cursor:pointer
+}
+.danger{background:#d9364f}
+button:disabled{opacity:.5}
+.hidden{display:none}
+.player{
+padding:12px;background:#0b1425;
+border-radius:8px;margin-top:8px
+}
+.small{color:#91a3bd;font-size:13px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>METRO ADMIN</h1>
+<div class="small">Панель управления системой</div>
 </header>
+
 <main>
-<div class="card">
-<h2>Панель администратора</h2>
-<p class="status">Ожидание подключения сервера</p>
+
+<div class="card" id="login">
+<h2>Авторизация</h2>
+<input id="password" type="password"
+placeholder="Пароль администратора">
+<button onclick="login()">ВОЙТИ</button>
+<p id="loginStatus" class="small"></p>
 </div>
+
+<div id="panel" class="hidden">
+
 <div class="card">
-<h3>Управление</h3>
-<button>STOP ALL</button>
+<h2>Статус подключения</h2>
+<p id="status" class="status">Подключение...</p>
+<p>Игроков онлайн: <b id="count">0</b></p>
+</div>
+
+<div class="card">
+<h2>Управление</h2>
+<button class="danger" onclick="stopAll()">STOP ALL</button>
+</div>
+
+<div class="card">
+<h2>Объявление</h2>
+<input id="announcement" maxlength="300"
+placeholder="Введите сообщение игрокам">
+<button onclick="sendAnnouncement()">ОТПРАВИТЬ</button>
+</div>
+
+<div class="card">
+<h2>Игроки онлайн</h2>
+<div id="players">Пока никого нет</div>
+</div>
+
 </div>
 </main>
+
+<script>
+let token=null;
+let socket=null;
+
+async function login(){
+const password=document.getElementById("password").value;
+const out=document.getElementById("loginStatus");
+
+out.textContent="Проверка пароля...";
+
+try{
+const response=await fetch("/api/login",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({password})
+});
+
+const data=await response.json();
+
+if(!response.ok){
+out.textContent=data.message || "Ошибка входа";
+return;
+}
+
+token=data.token;
+
+document.getElementById("login").classList.add("hidden");
+document.getElementById("panel").classList.remove("hidden");
+
+connect();
+}catch(e){
+out.textContent="Ошибка соединения с сервером";
+}
+}
+
+function connect(){
+if(socket)socket.close();
+
+const protocol=location.protocol==="https:"?"wss:":"ws:";
+socket=new WebSocket(
+protocol+"//"+location.host+"/?token="+encodeURIComponent(token)
+);
+
+socket.onopen=()=>{
+document.getElementById("status").textContent="Сервер подключён";
+document.getElementById("status").className="online";
+};
+
+socket.onclose=()=>{
+document.getElementById("status").textContent="Соединение потеряно";
+document.getElementById("status").className="status";
+};
+
+socket.onerror=()=>{
+document.getElementById("status").textContent="Ошибка подключения";
+};
+
+socket.onmessage=(event)=>{
+const data=JSON.parse(event.data);
+
+if(data.type==="admin_connected"){
+document.getElementById("count").textContent=data.online;
+}
+
+if(data.type==="players_update"){
+document.getElementById("count").textContent=data.online;
+renderPlayers(data.players || []);
+}
+};
+}
+
+function stopAll(){
+if(!socket || socket.readyState!==WebSocket.OPEN){
+alert("Нет подключения");
+return;
+}
+
+if(confirm("Остановить всех игроков?")){
+socket.send(JSON.stringify({type:"stop_all"}));
+}
+}
+
+function sendAnnouncement(){
+const message=document.getElementById("announcement").value.trim();
+
+if(!message)return alert("Введите сообщение");
+
+if(!socket || socket.readyState!==WebSocket.OPEN){
+return alert("Нет подключения");
+}
+
+socket.send(JSON.stringify({
+type:"announcement",
+message
+}));
+
+document.getElementById("announcement").value="";
+alert("Команда отправлена серверу");
+}
+
+function renderPlayers(players){
+const box=document.getElementById("players");
+box.innerHTML="";
+
+if(!players.length){
+box.textContent="Пока никого нет";
+return;
+}
+
+players.forEach(player=>{
+const item=document.createElement("div");
+item.className="player";
+item.textContent="Игрок: "+player.id;
+box.appendChild(item);
+});
+}
+</script>
+
 </body>
 </html>
