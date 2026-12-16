@@ -6,195 +6,433 @@ const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ noServer: true });
 
-app.use(express.static("public"));
-app.use(express.json());
+const wss = new WebSocket.Server({
+  noServer: true,
+  maxPayload: 16 * 1024
+});
 
+const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const OWNER_NAME = "danya728228";
 
 if (!ADMIN_PASSWORD) {
-    console.error("ADMIN_PASSWORD is missing!");
-    process.exit(1);
+  console.error("ADMIN_PASSWORD is missing!");
+  process.exit(1);
 }
+
+app.use(express.json({ limit: "32kb" }));
+app.use(express.static("public"));
 
 const players = new Map();
-const adminTokens = new Set();
-const world = {
-    objects: [],
-    trainSpeed: 0,
-    weather: "clear",
-    godMode: false
-};
+const adminTokens = new Map();
+const announcements = [];
+
+const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
+const MAX_ANNOUNCEMENTS = 50;
 
 function send(ws, data) {
-    if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(data));
-    }
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(data));
+  }
 }
 
-function broadcast(data) {
-    for (const player of players.values()) {
-        send(player.ws, data);
-    }
+function broadcastAdmins(data) {
+  wss.clients.forEach(ws => {
+    if (ws.role === "admin") send(ws, data);
+  });
 }
+
+function broadcastPlayers(data) {
+  players.forEach(player => send(player.ws, data));
+}
+
+function getToken(req) {
+  const header = req.headers.authorization || "";
+  return header.startsWith("Bearer ")
+    ? header.slice(7)
+    : "";
+}
+
+function isAdmin(req) {
+  const token = getToken(req);
+  const expires = adminTokens.get(token);
+
+  if (!expires || expires < Date.now()) {
+    adminTokens.delete(token);
+    return false;
+  }
+
+  return true;
+}
+
+function adminOnly(req, res, next) {
+  if (!isAdmin(req)) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized"
+    });
+  }
+
+  next();
+}
+
+function getPlayerList() {
+  return Array.from(players.values()).map(p => ({
+    id: p.id,
+    name: p.name,
+    connectedAt: p.connectedAt,
+    status: p.status
+  }));
+}
+
+// LOGIN
 
 app.post("/api/login", (req, res) => {
-    const password = req.body?.password;
+  const password = req.body?.password;
 
-    if (password !== ADMIN_PASSWORD) {
-        return res.status(401).json({
-            success: false,
-            message: "Wrong password"
-        });
-    }
+  if (typeof password !== "string" ||
+      password !== ADMIN_PASSWORD) {
+    return res.status(401).json({
+      success: false,
+      message: "Wrong password"
+    });
+  }
 
-    const token = crypto.randomBytes(32).toString("hex");
-    adminTokens.add(token);
+  const token = crypto.randomBytes(32).toString("hex");
 
-    res.json({ success: true, token });
+  adminTokens.set(token, Date.now() + TOKEN_LIFETIME);
+
+  res.json({
+    success: true,
+    token,
+    expiresIn: TOKEN_LIFETIME
+  });
 });
+
+// SERVER STATUS
 
 app.get("/api/status", (req, res) => {
-    res.json({
-        online: players.size,
-        status: "online"
-    });
+  res.json({
+    success: true,
+    status: "online",
+    online: players.size,
+    admins: Array.from(wss.clients)
+      .filter(ws => ws.role === "admin").length,
+    uptime: Math.floor(process.uptime()),
+    announcements: announcements.length
+  });
 });
+
+// PLAYER LIST
+
+app.get("/api/players", adminOnly, (req, res) => {
+  res.json({
+    success: true,
+    players: getPlayerList()
+  });
+});
+
+// ANNOUNCEMENTS
+
+app.get("/api/announcements", adminOnly, (req, res) => {
+  res.json({
+    success: true,
+    announcements
+  });
+});
+
+app.post("/api/announcement", adminOnly, (req, res) => {
+  const message = req.body?.message;
+
+  if (typeof message !== "string" ||
+      !message.trim() || message.length > 300) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid announcement"
+    });
+  }
+
+  const announcement = {
+    id: crypto.randomUUID(),
+    message: message.trim(),
+    time: Date.now()
+  };
+
+  announcements.push(announcement);
+
+  if (announcements.length > MAX_ANNOUNCEMENTS) {
+    announcements.shift();
+  }
+
+  broadcastPlayers({
+    type: "announcement",
+    ...announcement
+  });
+
+  broadcastAdmins({
+    type: "announcement_sent",
+    ...announcement
+  });
+
+  res.json({
+    success: true,
+    announcement
+  });
+});
+
+// ADMIN COMMANDS
+
+app.post("/api/command", adminOnly, (req, res) => {
+  const { command, playerId } = req.body || {};
+
+  const allowed = ["stop", "resume", "kick"];
+
+  if (!allowed.includes(command)) {
+    return res.status(400).json({
+      success: false,
+      message: "Unknown command"
+    });
+  }
+
+  if (command === "stop" || command === "resume") {
+    broadcastPlayers({ type: command });
+  } else {
+    const player = players.get(playerId);
+
+    if (!player) {
+      return res.status(404).json({
+        success: false,
+        message: "Player not found"
+      });
+    }
+
+    send(player.ws, { type: "kick" });
+    player.ws.close(1000, "Kicked by admin");
+  }
+
+  res.json({ success: true });
+});
+
+// WEBSOCKET CONNECTION
 
 server.on("upgrade", (request, socket, head) => {
-    const url = new URL(request.url, "http://localhost");
-    const token = url.searchParams.get("token");
+  let url;
 
-    if (url.pathname === "/admin" && token && adminTokens.has(token)) {
-        request.role = "admin";
-    } else if (url.pathname === "/player") {
-        request.role = "player";
-    } else {
-        socket.destroy();
-        return;
+  try {
+    url = new URL(request.url, "http://localhost");
+  } catch {
+    socket.destroy();
+    return;
+  }
+
+  if (url.pathname === "/admin") {
+    const token = url.searchParams.get("token");
+    const expires = adminTokens.get(token);
+
+    if (!expires || expires < Date.now()) {
+      socket.destroy();
+      return;
     }
 
-    wss.handleUpgrade(request, socket, head, ws => {
-        wss.emit("connection", ws, request);
-    });
+    request.role = "admin";
+  } else if (url.pathname === "/player") {
+    request.role = "player";
+  } else {
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(request, socket, head, ws => {
+    wss.emit("connection", ws, request);
+  });
 });
 
+// CONNECTION HANDLER
+
 wss.on("connection", (ws, request) => {
-    if (request.role === "admin") {
-        ws.role = "admin";
+  ws.isAlive = true;
 
-        send(ws, {
-            type: "admin_connected",
-            online: players.size
-        });
+  ws.on("pong", () => {
+    ws.isAlive = true;
+  });
 
-        ws.on("message", raw => {
-            let data;
+  if (request.role === "admin") {
+    ws.role = "admin";
 
-            try {
-                data = JSON.parse(raw);
-            } catch {
-                return;
-            }
+    send(ws, {
+      type: "admin_connected",
+      online: players.size,
+      players: getPlayerList()
+    });
 
-            if (!data || typeof data !== "object") return;
+    ws.on("message", raw => {
+      let data;
 
-            if (data.type === "announcement") {
-                if (typeof data.message !== "string") return;
-
-                broadcast({
-                    type: "announcement",
-                    message: data.message.slice(0, 300)
-                });
-            }
-        });
-
+      try {
+        data = JSON.parse(raw.toString());
+      } catch {
         return;
-    }
+      }
+
+      if (data.type === "stop_all") {
+        broadcastPlayers({ type: "stop" });
+      }
+
+      if (data.type === "resume_all") {
+        broadcastPlayers({ type: "resume" });
+      }
+
+      if (data.type === "announcement" &&
+          typeof data.message === "string" &&
+          data.message.trim() &&
+          data.message.length <= 300) {
+
+        const announcement = {
+          id: crypto.randomUUID(),
+          message: data.message.trim(),
+          time: Date.now()
+        };
+
+        announcements.push(announcement);
+
+        if (announcements.length > MAX_ANNOUNCEMENTS) {
+          announcements.shift();
+        }
+
+        broadcastPlayers({
+          type: "announcement",
+          ...announcement
+        });
+      }
+    });
+
+    return;
+  }
+
+  if (request.role === "player") {
+    ws.role = "player";
 
     const id = crypto.randomUUID();
 
     const player = {
-        ws,
-        id,
-        name: "Игрок",
-        x: 0,
-        y: 0,
-        z: 0
+      id,
+      ws,
+      name: "Player",
+      status: "online",
+      connectedAt: Date.now()
     };
 
     players.set(id, player);
 
     send(ws, {
-        type: "connected",
-        id,
-        players: [...players.values()].map(p => ({
-            id: p.id,
-            name: p.name,
-            x: p.x,
-            y: p.y,
-            z: p.z
-        })),
-        world
+      type: "connected",
+      id,
+      server: "METRO ADMIN"
     });
 
-    broadcast({
-        type: "player_joined",
+    broadcastAdmins({
+      type: "player_joined",
+      player: {
         id,
-        name: player.name
+        name: player.name,
+        status: player.status
+      },
+      online: players.size
     });
 
     ws.on("message", raw => {
-        let data;
+      let data;
 
-        try {
-            data = JSON.parse(raw);
-        } catch {
-            return;
-        }
+      try {
+        data = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
 
-        if (!data || typeof data !== "object") return;
+      if (data.type === "player_info" &&
+          typeof data.name === "string") {
 
-        if (data.type === "join" &&
-            typeof data.name === "string") {
-            player.name = data.name.slice(0, 24);
-            broadcast({
-                type: "player_name",
-                id,
-                name: player.name
-            });
-        }
+        player.name = data.name.trim().slice(0, 30) || "Player";
 
-        if (data.type === "position") {
-            const { x, y, z } = data;
+        broadcastAdmins({
+          type: "player_updated",
+          player: {
+            id,
+            name: player.name,
+            status: player.status
+          }
+        });
+      }
 
-            if (![x, y, z].every(Number.isFinite)) return;
+      if (data.type === "status" &&
+          typeof data.status === "string") {
 
-            player.x = Math.max(-100, Math.min(100, x));
-            player.y = Math.max(0, Math.min(100, y));
-            player.z = Math.max(-100, Math.min(100, z));
+        player.status = data.status.slice(0, 30);
 
-            broadcast({
-                type: "player_position",
-                id,
-                x: player.x,
-                y: player.y,
-                z: player.z
-            });
-        }
+        broadcastAdmins({
+          type: "player_updated",
+          player: {
+            id,
+            name: player.name,
+            status: player.status
+          }
+        });
+      }
+
+      if (data.type === "game_state") {
+        broadcastAdmins({
+          type: "game_state",
+          playerId: id,
+          state: data.state
+        });
+      }
     });
 
     ws.on("close", () => {
-        players.delete(id);
-        broadcast({
-            type: "player_left",
-            id
-        });
+      players.delete(id);
+
+      broadcastAdmins({
+        type: "player_left",
+        id,
+        online: players.size
+      });
     });
+
+    return;
+  }
 });
 
-server.listen(process.env.PORT || 3000, "0.0.0.0", () => {
-    console.log("METRO PLAYER server started");
+// CONNECTION CHECK
+
+const heartbeat = setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (!ws.isAlive) {
+      ws.terminate();
+      return;
+    }
+
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, 30000);
+
+wss.on("close", () => {
+  clearInterval(heartbeat);
+});
+
+// CLEAN EXPIRED TOKENS
+
+setInterval(() => {
+  const now = Date.now();
+
+  for (const [token, expires] of adminTokens) {
+    if (expires < now) {
+      adminTokens.delete(token);
+    }
+  }
+}, 60000);
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log("METRO ADMIN server started");
+  console.log("Port:", PORT);
 });
