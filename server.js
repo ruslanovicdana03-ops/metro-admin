@@ -12,116 +12,189 @@ app.use(express.static("public"));
 app.use(express.json());
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const OWNER_NAME = "danya728228";
 
 if (!ADMIN_PASSWORD) {
-  console.error("ADMIN_PASSWORD is missing!");
-  process.exit(1);
+    console.error("ADMIN_PASSWORD is missing!");
+    process.exit(1);
 }
 
 const players = new Map();
 const adminTokens = new Set();
+const world = {
+    objects: [],
+    trainSpeed: 0,
+    weather: "clear",
+    godMode: false
+};
 
 function send(ws, data) {
-  if (ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(data));
-  }
+    if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(data));
+    }
+}
+
+function broadcast(data) {
+    for (const player of players.values()) {
+        send(player.ws, data);
+    }
 }
 
 app.post("/api/login", (req, res) => {
-  const { password } = req.body || {};
+    const password = req.body?.password;
 
-  if (password !== ADMIN_PASSWORD) {
-    return res.status(401).json({
-      success: false,
-      message: "Wrong password"
-    });
-  }
+    if (password !== ADMIN_PASSWORD) {
+        return res.status(401).json({
+            success: false,
+            message: "Wrong password"
+        });
+    }
 
-  const token = crypto.randomBytes(32).toString("hex");
-  adminTokens.add(token);
+    const token = crypto.randomBytes(32).toString("hex");
+    adminTokens.add(token);
 
-  res.json({ success: true, token });
+    res.json({ success: true, token });
 });
 
 app.get("/api/status", (req, res) => {
-  res.json({
-    online: players.size,
-    status: "online"
-  });
+    res.json({
+        online: players.size,
+        status: "online"
+    });
 });
 
 server.on("upgrade", (request, socket, head) => {
-  const url = new URL(request.url, "http://localhost");
-  const token = url.searchParams.get("token");
+    const url = new URL(request.url, "http://localhost");
+    const token = url.searchParams.get("token");
 
-  if (token && adminTokens.has(token)) {
-    request.role = "admin";
-  } else if (url.pathname === "/player") {
-    request.role = "player";
-  } else {
-    socket.destroy();
-    return;
-  }
+    if (url.pathname === "/admin" && token && adminTokens.has(token)) {
+        request.role = "admin";
+    } else if (url.pathname === "/player") {
+        request.role = "player";
+    } else {
+        socket.destroy();
+        return;
+    }
 
-  wss.handleUpgrade(request, socket, head, ws => {
-    wss.emit("connection", ws, request);
-  });
+    wss.handleUpgrade(request, socket, head, ws => {
+        wss.emit("connection", ws, request);
+    });
 });
 
 wss.on("connection", (ws, request) => {
-  if (request.role === "admin") {
-    ws.role = "admin";
+    if (request.role === "admin") {
+        ws.role = "admin";
+
+        send(ws, {
+            type: "admin_connected",
+            online: players.size
+        });
+
+        ws.on("message", raw => {
+            let data;
+
+            try {
+                data = JSON.parse(raw);
+            } catch {
+                return;
+            }
+
+            if (!data || typeof data !== "object") return;
+
+            if (data.type === "announcement") {
+                if (typeof data.message !== "string") return;
+
+                broadcast({
+                    type: "announcement",
+                    message: data.message.slice(0, 300)
+                });
+            }
+        });
+
+        return;
+    }
+
+    const id = crypto.randomUUID();
+
+    const player = {
+        ws,
+        id,
+        name: "Игрок",
+        x: 0,
+        y: 0,
+        z: 0
+    };
+
+    players.set(id, player);
+
     send(ws, {
-      type: "admin_connected",
-      online: players.size
+        type: "connected",
+        id,
+        players: [...players.values()].map(p => ({
+            id: p.id,
+            name: p.name,
+            x: p.x,
+            y: p.y,
+            z: p.z
+        })),
+        world
+    });
+
+    broadcast({
+        type: "player_joined",
+        id,
+        name: player.name
     });
 
     ws.on("message", raw => {
-      let data;
+        let data;
 
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        return;
-      }
+        try {
+            data = JSON.parse(raw);
+        } catch {
+            return;
+        }
 
-      if (data.type === "stop_all") {
-        players.forEach(player => {
-          send(player, { type: "stop" });
-        });
-      }
+        if (!data || typeof data !== "object") return;
 
-      if (data.type === "announcement" &&
-          typeof data.message === "string") {
-        players.forEach(player => {
-          send(player, {
-            type: "announcement",
-            message: data.message.slice(0, 300)
-          });
-        });
-      }
-    });
+        if (data.type === "join" &&
+            typeof data.name === "string") {
+            player.name = data.name.slice(0, 24);
+            broadcast({
+                type: "player_name",
+                id,
+                name: player.name
+            });
+        }
 
-    return;
-  }
+        if (data.type === "position") {
+            const { x, y, z } = data;
 
-  if (request.role === "player") {
-    const id = crypto.randomUUID();
-    players.set(id, ws);
+            if (![x, y, z].every(Number.isFinite)) return;
 
-    send(ws, {
-      type: "connected",
-      id
+            player.x = Math.max(-100, Math.min(100, x));
+            player.y = Math.max(0, Math.min(100, y));
+            player.z = Math.max(-100, Math.min(100, z));
+
+            broadcast({
+                type: "player_position",
+                id,
+                x: player.x,
+                y: player.y,
+                z: player.z
+            });
+        }
     });
 
     ws.on("close", () => {
-      players.delete(id);
+        players.delete(id);
+        broadcast({
+            type: "player_left",
+            id
+        });
     });
-
-    return;
-  }
 });
 
 server.listen(process.env.PORT || 3000, "0.0.0.0", () => {
-  console.log("METRO ADMIN server started");
+    console.log("METRO PLAYER server started");
 });
