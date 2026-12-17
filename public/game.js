@@ -1,919 +1,638 @@
 
-"use strict";
+import * as THREE from "three";
 
-/* =====================================
-   METRO PLAYER 3D ULTIMATE V4
-===================================== */
+const canvas = document.querySelector("#world");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x091522);
+scene.fog = new THREE.FogExp2(0x091522, 0.012);
 
-let scene, camera, renderer;
-let player, train, clock;
-let firstPerson = false;
-let jumping = false;
-let verticalVelocity = 0;
-let animationId = null;
-let passengers = [];
-let doors = [];
+const camera = new THREE.PerspectiveCamera(
+  68, innerWidth / innerHeight, 0.1, 500
+);
 
-const keys = {
-    forward: false,
-    back: false,
-    left: false,
-    right: false
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: "high-performance"
+});
+
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const clock = new THREE.Clock();
+
+const mat = (color, roughness=.72, metalness=0) =>
+  new THREE.MeshStandardMaterial({color, roughness, metalness});
+
+const concrete = mat(0x46515b);
+const darkConcrete = mat(0x202d38);
+const floorMat = mat(0x68727a);
+const metal = mat(0x283b49,.35,.78);
+const railMat = mat(0x9aaab1,.25,.85);
+const yellow = mat(0xe6bd42);
+const glass = new THREE.MeshStandardMaterial({
+  color:0x183b50,metalness:.5,roughness:.18
+});
+const cyanLight = new THREE.MeshBasicMaterial({color:0x5bdcf2});
+const warmLight = new THREE.MeshBasicMaterial({color:0xffd18a});
+
+const world = new THREE.Group();
+scene.add(world);
+
+scene.add(new THREE.HemisphereLight(0x9abbd4,0x1a2028,1.15));
+
+const sun = new THREE.DirectionalLight(0xc4e4ff,1.35);
+sun.position.set(-18,28,12);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-35;
+sun.shadow.camera.right=35;
+sun.shadow.camera.top=35;
+sun.shadow.camera.bottom=-35;
+scene.add(sun);
+
+function box(parent,x,y,z,sx,sy,sz,material,cast=true,receive=true){
+  const m=new THREE.Mesh(
+    new THREE.BoxGeometry(sx,sy,sz),material
+  );
+  m.position.set(x,y,z);
+  m.castShadow=cast;
+  m.receiveShadow=receive;
+  parent.add(m);
+  return m;
+}
+
+function cylinder(parent,x,y,z,r1,r2,h,material,segments=16){
+  const m=new THREE.Mesh(
+    new THREE.CylinderGeometry(r1,r2,h,segments),material
+  );
+  m.position.set(x,y,z);
+  m.castShadow=true;
+  parent.add(m);
+  return m;
+}
+
+function tube(parent,a,b,r,material){
+  const p1=new THREE.Vector3(...a);
+  const p2=new THREE.Vector3(...b);
+  const d=p2.clone().sub(p1);
+  const m=new THREE.Mesh(
+    new THREE.CylinderGeometry(r,r,d.length(),10),material
+  );
+  m.position.copy(p1).add(p2).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),d.normalize()
+  );
+  parent.add(m);
+  return m;
+}
+
+// Станция
+box(world,0,-.45,0,30,.9,190,floorMat);
+box(world,0,7.2,-4,30,.45,190,darkConcrete);
+box(world,-14.8,3,0,.5,6.5,190,concrete);
+box(world,14.8,3,0,.5,6.5,190,concrete);
+
+box(world,-5.1,.12,0,8.2,.25,190,concrete);
+box(world,5.1,.12,0,8.2,.25,190,concrete);
+box(world,-9.3,.23,0,3.5,.5,190,darkConcrete);
+box(world,9.3,.23,0,3.5,.5,190,darkConcrete);
+
+// Рельсы и шпалы
+box(world,0,-.1,0,5,.25,190,mat(0x151d25));
+
+for(const x of [-1.65,1.65]){
+  box(world,x,.12,0,.16,.22,190,railMat);
+}
+
+for(let z=-92;z<96;z+=2.1){
+  box(world,0,-.005,z,4.5,.16,.32,mat(0x343d43));
+}
+
+// Платформы
+for(const side of [-1,1]){
+  box(world,side*6.65,.28,0,.18,.08,190,yellow);
+
+  for(let z=-90;z<95;z+=1.1){
+    box(world,side*6.35,.28,z,.35,.035,.45,mat(0xb9a66c));
+  }
+}
+
+// Потолочные балки, колонны, свет
+for(let z=-88;z<=88;z+=11){
+  box(world,0,6.8,z,29,.22,.38,metal);
+
+  for(const x of [-11.8,11.8]){
+    box(world,x,3.1,z,.65,6.2,.65,mat(0x344451));
+    box(world,x,5.9,z,.82,.16,.82,metal);
+  }
+
+  box(world,0,6.48,z,3.2,.07,.28,cyanLight,false,false);
+
+  const pl=new THREE.PointLight(0x72d9f0,1.2,17,2);
+  pl.position.set(0,6.1,z);
+  scene.add(pl);
+}
+
+// Стены, указатели, скамейки
+for(let z=-84;z<=84;z+=14){
+  box(world,-14.48,2.8,z,.08,2.4,8,mat(0x263a49),false);
+  box(world,-14.4,4.15,z,.12,.12,7.5,cyanLight,false);
+  box(world,14.48,2.8,z,.08,2.4,8,mat(0x263a49),false);
+
+  box(world,8.5,.78,z,2.6,.16,.62,metal);
+
+  for(const x of [7.5,9.5]){
+    box(world,x,.4,z,.12,.65,.12,metal);
+  }
+
+  box(world,-10.8,4.65,z,4.2,.82,.12,mat(0x092536));
+  box(world,-10.8,4.65,z-.075,3.95,.58,.025,mat(0x0b3144));
+  box(world,-10.8,4.65,z-.1,2.6,.035,.03,cyanLight,false);
+
+  for(let i=0;i<4;i++){
+    box(world,-12.25+i*.75,4.5,z-.11,.5,.035,.025,mat(0xc6e9ef),false);
+  }
+}
+
+// Лестницы
+for(const side of [-1,1]){
+  const baseX=side*10;
+
+  for(let i=0;i<13;i++){
+    box(world,baseX,.25+i*.19,77-i*.72,3,.16,.72,mat(0x65717a));
+  }
+
+  tube(world,[baseX-1.7,.6,78],[baseX-1.7,3.1,68],.07,railMat);
+  tube(world,[baseX+1.7,.6,78],[baseX+1.7,3.1,68],.07,railMat);
+}
+
+// Поезд
+const train=new THREE.Group();
+world.add(train);
+
+const bodyMat=mat(0x1b526d,.32,.55);
+const roofMat=mat(0x263b49,.4,.65);
+const trimMat=mat(0x101d29,.35,.6);
+const doorMat=mat(0x17394a,.25,.55);
+
+function makeCar(zOffset){
+  const car=new THREE.Group();
+  train.add(car);
+  car.position.z=zOffset;
+
+  box(car,0,1.75,0,5.15,3.15,17,bodyMat);
+  box(car,0,3.34,0,5.05,.22,16.9,roofMat);
+  box(car,0,.22,0,5.1,.3,16.8,trimMat);
+
+  for(const end of [-1,1]){
+    box(car,0,1.85,end*8.52,4.9,2.8,.15,bodyMat);
+    box(car,0,2.85,end*8.62,1.25,.45,.08,glass);
+
+    for(const x of [-1.8,1.8]){
+      box(car,x,.65,end*8.62,.38,.22,.1,warmLight,false);
+    }
+  }
+
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++){
+      const z=-6.3+i*4.2;
+
+      box(car,side*2.59,2.25,z,.045,1.35,2.15,trimMat);
+      box(car,side*2.62,2.28,z,.04,1.15,1.92,glass,false);
+
+      box(car,side*2.65,2.28,z-1.02,.07,1.4,.08,metal);
+      box(car,side*2.65,2.28,z+1.02,.07,1.4,.08,metal);
+
+      const dz=z+2.05;
+
+      box(car,side*2.62,1.72,dz,.05,2.25,.82,doorMat);
+      box(car,side*2.65,1.72,dz-.42,.04,2.12,.035,metal);
+      box(car,side*2.65,1.72,dz+.42,.04,2.12,.035,metal);
+      box(car,side*2.68,1.7,dz,.03,.16,.12,cyanLight,false);
+    }
+
+    box(car,side*2.62,1.05,0,.06,.08,16.4,mat(0x4cc5d4),false);
+  }
+
+  for(const z of [-5.8,5.8]){
+    box(car,0,.12,z,3.7,.48,2.5,trimMat);
+
+    for(const x of [-1.55,1.55]){
+      for(const zz of [z-.72,z+.72]){
+        cylinder(car,x,-.08,zz,.43,.43,.2,metal,20);
+        cylinder(car,x,-.08,zz,.19,.19,.22,mat(0x77858d),20);
+      }
+    }
+  }
+
+  return car;
+}
+
+makeCar(-17.5);
+makeCar(0);
+makeCar(17.5);
+train.position.set(0,0,-8);
+
+// Кабина машиниста
+const cab=new THREE.Group();
+train.add(cab);
+cab.position.set(0,0,-24.8);
+
+box(cab,0,1.55,0,4.5,2.7,.25,bodyMat);
+box(cab,0,2.25,.16,3.7,1.25,.06,glass);
+box(cab,0,.65,-1.1,3.7,.25,trimMat);
+box(cab,0,1.05,-1.2,3.6,.55,mat(0x172a38));
+
+for(let x=-1.25;x<=1.26;x+=.62){
+  cylinder(cab,x,1.38,-1.0,.12,.12,.12,cyanLight,12);
+}
+
+box(cab,0,1.5,-1.4,1.1,.12,.4,mat(0x07111c));
+
+// Персонаж
+const player=new THREE.Group();
+world.add(player);
+player.position.set(8.5,0,8);
+
+const skin=mat(0xc58d69);
+const jacket=mat(0x263f55);
+const pants=mat(0x18232e);
+const shoe=mat(0x111820);
+
+box(player,0,1.25,0,.72,.9,.38,jacket);
+
+const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.24,16,12),skin
+);
+head.position.y=1.95;
+player.add(head);
+
+const hair=new THREE.Mesh(
+  new THREE.SphereGeometry(.245,16,8,0,Math.PI*2,0,Math.PI*.55),
+  mat(0x20232a)
+);
+hair.position.y=2.04;
+player.add(hair);
+
+box(player,-.48,1.3,0,.2,.75,.22,jacket);
+box(player,.48,1.3,0,.2,.75,.22,jacket);
+box(player,-.2,.48,0,.25,.78,.28,pants);
+box(player,.2,.48,0,.25,.78,.28,pants);
+box(player,-.2,.1,.08,.3,.18,.45,shoe);
+box(player,.2,.1,.08,.3,.18,.45,shoe);
+
+player.traverse(o=>{
+  if(o.isMesh)o.castShadow=true;
+});
+
+// Управление и камера
+let yaw=0;
+let pitch=-.04;
+let mode="walk";
+let started=false;
+let paused=false;
+let doorsOpen=false;
+let throttle=0;
+let speed=0;
+let run=false;
+
+const keys={};
+const move={
+  forward:false,
+  back:false,
+  left:false,
+  right:false
 };
 
-const WORLD = {
-    speed: 5.5,
-    gravity: 19,
-    jumpPower: 7.5,
-    floorY: 0.35
-};
+let dragging=false;
+let lastX=0;
+let lastY=0;
 
-let materials = {};
+const $=id=>document.getElementById(id);
 
-function showStatus(text) {
-    const el = document.getElementById("message");
-    if (el) el.textContent = text;
+function toast(t){
+  $("toast").textContent=t;
+  $("toast").classList.add("show");
+
+  clearTimeout(window.toastTimer);
+
+  window.toastTimer=setTimeout(()=>{
+    $("toast").classList.remove("show");
+  },2100);
 }
 
-function mat(color, roughness = 0.7, metalness = 0) {
-    return new THREE.MeshStandardMaterial({
-        color,
-        roughness,
-        metalness
-    });
+function setMode(m){
+  mode=m;
+
+  $("modeLabel").textContent=
+    m==="walk"?"ПАССАЖИР":"МАШИНИСТ";
+
+  $("walkControls").style.display=
+    m==="walk"&&innerWidth<701?"flex":"none";
+
+  $("driverControls").style.display=
+    m==="drive"?"grid":"none";
+
+  $("speedPanel").style.display=
+    m==="drive"?"block":"none";
+
+  $("bottomHint").style.display=
+    m==="walk"&&innerWidth>=701?"block":"none";
+
+  $("crosshair").style.display=
+    m==="walk"?"block":"none";
+
+  $("objectiveText").textContent=
+    m==="walk"
+      ?"Найдите кабину машиниста"
+      :"Управляйте поездом и следите за скоростью";
+
+  $("locationLabel").textContent=
+    m==="walk"
+      ?"Платформа 1 · Центр"
+      :"Кабина · Состав №01";
 }
 
-function box(w, h, d, x, y, z, material, parent = scene) {
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        material
+function enterTrain(){
+  setMode("drive");
+  toast("Вы в кабине машиниста");
+}
+
+function exitTrain(){
+  setMode("walk");
+  player.position.set(8.5,0,train.position.z+4);
+  toast("Вы вышли на платформу");
+}
+
+function interact(){
+  if(mode==="walk"){
+    const d=player.position.distanceTo(
+      new THREE.Vector3(0,0,train.position.z-24)
     );
 
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-
-    return mesh;
+    if(d<15){
+      enterTrain();
+    }else{
+      toast("Подойдите ближе к кабине поезда");
+    }
+  }else{
+    toast("Управление поездом активно");
+  }
 }
 
-function cylinder(r, h, x, y, z, material, parent = scene) {
-    const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, h, 24),
-        material
+function updateCamera(){
+  if(mode==="drive"){
+    const p=new THREE.Vector3(
+      0,2.15,train.position.z-24.2
     );
 
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-
-    return mesh;
-}
-
-/* =====================================
-   INITIALIZATION
-===================================== */
-
-function startMetroGame() {
-    const canvas = document.getElementById("world");
-
-    if (!window.THREE || !canvas) {
-        showStatus("ОШИБКА ЗАГРУЗКИ THREE.JS");
-        return;
-    }
-
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x101923);
-    scene.fog = new THREE.Fog(0x101923, 65, 165);
-
-    camera = new THREE.PerspectiveCamera(
-        70,
-        innerWidth / innerHeight,
-        0.1,
-        300
+    camera.position.copy(p);
+    camera.rotation.order="YXZ";
+    camera.rotation.set(0,0,0);
+    camera.lookAt(0,2.1,train.position.z-42);
+  }else{
+    const offset=new THREE.Vector3(
+      Math.sin(yaw)*5,
+      2.8+pitch*3,
+      Math.cos(yaw)*5
     );
 
-    renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: true,
-        powerPreference: "high-performance"
-    });
-
-    renderer.setPixelRatio(
-        Math.min(devicePixelRatio || 1, 1.5)
+    const target=player.position.clone().add(
+      new THREE.Vector3(0,1.68,-.4)
     );
 
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-
-    clock = new THREE.Clock();
-
-    createMaterials();
-    createLighting();
-    createStation();
-    createRails();
-    createTrain();
-    createPlayer();
-    createPassengers();
-    createSigns();
-    setupControls();
-
-    resizeGame();
-
-    window.addEventListener("resize", resizeGame);
-
-    camera.position.set(-7, 4, 18);
-    camera.lookAt(-7, 1.5, 10);
-
-    showStatus("METRO PLAYER 3D V4");
-
-    animate();
-
-    console.log("METRO PLAYER V4 READY");
+    camera.position.copy(player.position).add(offset);
+    camera.lookAt(target);
+  }
 }
 
-/* =====================================
-   MATERIALS
-===================================== */
+function clampPlayer(){
+  player.position.x=THREE.MathUtils.clamp(
+    player.position.x,-12.8,12.8
+  );
 
-function createMaterials() {
-    materials.floor = mat(0x777d83, 0.8);
-    materials.wall = mat(0xb0b4b8, 0.85);
-    materials.dark = mat(0x121b24, 0.6);
-    materials.metal = mat(0x87939c, 0.25, 0.85);
-    materials.yellow = mat(0xffc629);
-    materials.train = mat(0x155b8d, 0.25, 0.6);
-    materials.black = mat(0x090e13, 0.35);
-    materials.white = mat(0xe6e8e9, 0.35);
-
-    materials.glass = new THREE.MeshPhysicalMaterial({
-        color: 0x76b7d5,
-        metalness: 0.35,
-        roughness: 0.12,
-        transparent: true,
-        opacity: 0.78
-    });
-
-    materials.light = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xffffff,
-        emissiveIntensity: 2
-    });
+  player.position.z=THREE.MathUtils.clamp(
+    player.position.z,-88,88
+  );
 }
 
-/* =====================================
-   LIGHTING
-===================================== */
+function updateWalk(dt){
+  const f=(keys.KeyW||keys.ArrowUp||move.forward)?1:0;
+  const b=(keys.KeyS||keys.ArrowDown||move.back)?1:0;
+  const l=(keys.KeyA||keys.ArrowLeft||move.left)?1:0;
+  const r=(keys.KeyD||keys.ArrowRight||move.right)?1:0;
 
-function createLighting() {
-    scene.add(
-        new THREE.HemisphereLight(
-            0xc8ddf5,
-            0x28212a,
-            1.7
-        )
+  const forward=new THREE.Vector3(
+    -Math.sin(yaw),0,-Math.cos(yaw)
+  );
+
+  const right=new THREE.Vector3(
+    Math.cos(yaw),0,-Math.sin(yaw)
+  );
+
+  const dir=forward.multiplyScalar(f-b)
+    .add(right.multiplyScalar(r-l));
+
+  if(dir.lengthSq()>0){
+    dir.normalize();
+
+    player.position.addScaledVector(
+      dir,dt*(run?7:4)
     );
 
-    const main = new THREE.DirectionalLight(
-        0xffe8d0,
-        2
+    player.rotation.y=
+      Math.atan2(-dir.z,dir.x)-Math.PI/2;
+  }
+
+  clampPlayer();
+}
+
+function updateTrain(dt){
+  const target=throttle>0?throttle*.8:0;
+
+  if(target>speed){
+    speed=Math.min(target,speed+dt*5.5);
+  }else{
+    speed=Math.max(
+      target,
+      speed-dt*(target===0?10:7)
     );
+  }
 
-    main.position.set(-15, 28, 15);
-    main.castShadow = true;
-    main.shadow.mapSize.set(1024, 1024);
-    main.shadow.camera.left = -35;
-    main.shadow.camera.right = 35;
-    main.shadow.camera.top = 35;
-    main.shadow.camera.bottom = -35;
+  train.position.z-=speed*dt*.55;
 
-    scene.add(main);
+  if(train.position.z < -55){
+    train.position.z=25;
+    toast("Состав прибыл на следующую станцию");
+  }
 
-    for (let z = -48; z <= 48; z += 16) {
-        const light = new THREE.PointLight(
-            0xffe8cf,
-            18,
-            24
-        );
+  $("speed").textContent=Math.round(speed);
+  $("speedFill").style.width=(speed/80*100)+"%";
 
-        light.position.set(0, 10.5, z);
-        scene.add(light);
-    }
+  $("status").textContent=
+    speed>1
+      ?"ПОЕЗД В ДВИЖЕНИИ"
+      :"СТАНЦИЯ «ЦЕНТРАЛЬНАЯ»";
 }
 
-/* =====================================
-   STATION
-===================================== */
+function animate(){
+  requestAnimationFrame(animate);
 
-function createStation() {
-    box(34, 0.5, 120, 0, -0.3, 0, materials.floor);
+  const dt=Math.min(clock.getDelta(),.04);
 
-    box(0.8, 13, 120, -17, 6, 0, materials.wall);
-    box(0.8, 13, 120, 17, 6, 0, materials.wall);
-
-    box(34, 0.7, 120, 0, 13, 0, materials.dark);
-
-    // Platforms
-    box(8, 0.45, 120, -7, 0.1, 0, materials.wall);
-    box(8, 0.45, 120, 7, 0.1, 0, materials.wall);
-
-    // Safety lines
-    for (const x of [-3, 3]) {
-        box(
-            0.25, 0.07, 120,
-            x, 0.35, 0,
-            materials.yellow
-        );
+  if(started&&!paused){
+    if(mode==="walk"){
+      updateWalk(dt);
+    }else{
+      updateTrain(dt);
     }
+  }
 
-    // Wall details
-    for (let z = -54; z <= 54; z += 9) {
-        for (const x of [-16.5, 16.5]) {
-            box(
-                0.12, 0.5, 8,
-                x, 4, z,
-                materials.yellow
-            );
-        }
-    }
-
-    // Columns
-    for (let z = -48; z <= 48; z += 16) {
-        for (const x of [-12, 12]) {
-            box(
-                1.2, 10.5, 1.2,
-                x, 5, z,
-                materials.metal
-            );
-
-            box(
-                1.7, 0.4, 1.7,
-                x, 10.4, z,
-                materials.dark
-            );
-        }
-    }
-
-    // Ceiling lamps
-    for (let z = -48; z <= 48; z += 12) {
-        box(
-            5, 0.12, 1.5,
-            0, 12.55, z,
-            materials.light
-        );
-    }
+  updateCamera();
+  renderer.render(scene,camera);
 }
 
-/* =====================================
-   RAILWAY
-===================================== */
-
-function createRails() {
-    const sleepers = mat(0x493b31);
-    const gravel = mat(0x34383b);
-
-    box(5.5, 0.15, 120, 0, -0.08, 0, gravel);
-
-    for (let z = -58; z <= 58; z += 1.8) {
-        box(
-            5, 0.2, 0.38,
-            0, -0.03, z,
-            sleepers
-        );
-    }
-
-    for (const x of [-1.5, 1.5]) {
-        box(
-            0.18, 0.22, 120,
-            x, 0.15, 0,
-            materials.metal
-        );
-    }
-}
-
-/* =====================================
-   TRAIN
-===================================== */
-
-function createTrain() {
-    train = new THREE.Group();
-    scene.add(train);
-
-    box(5.2, 3.3, 25, 0, 2.15, 0, materials.train, train);
-    box(5.35, 0.65, 25.3, 0, 0.65, 0, materials.dark, train);
-    box(5, 0.3, 24.5, 0, 3.95, 0, materials.metal, train);
-
-    box(2.5, 0.18, 7, 0, 4.17, -3, materials.dark, train);
-
-    for (const side of [-1, 1]) {
-        for (let z = -10; z <= 10; z += 5) {
-            box(
-                0.045, 1.25, 3.4,
-                side * 2.625, 2.75, z,
-                materials.glass,
-                train
-            );
-        }
-
-        // Doors with two sliding panels
-        for (const z of [-5, 5]) {
-            const doorGroup = new THREE.Group();
-            doorGroup.position.set(side * 2.68, 1.95, z);
-            train.add(doorGroup);
-
-            const leftDoor = box(
-                0.08, 2.25, 0.45,
-                0, 0, -0.24,
-                materials.dark,
-                doorGroup
-            );
-
-            const rightDoor = box(
-                0.08, 2.25, 0.45,
-                0, 0, 0.24,
-                materials.dark,
-                doorGroup
-            );
-
-            doors.push({
-                left: leftDoor,
-                right: rightDoor,
-                progress: 0,
-                open: false
-            });
-        }
-
-        box(
-            0.04, 0.17, 24,
-            side * 2.65, 1.25, 0,
-            materials.yellow,
-            train
-        );
-
-        for (const z of [-9, 9]) {
-            const wheel = new THREE.Mesh(
-                new THREE.CylinderGeometry(
-                    0.48, 0.48, 0.32, 24
-                ),
-                materials.black
-            );
-
-            wheel.rotation.z = Math.PI / 2;
-            wheel.position.set(side * 2.55, 0.48, z);
-            train.add(wheel);
-        }
-    }
-
-    // Front nose
-    const nose = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 32, 20),
-        materials.train
-    );
-
-    nose.scale.set(2.6, 1.65, 1.15);
-    nose.position.set(0, 2.15, 12.2);
-    train.add(nose);
-
-    // Windshield
-    box(3.8, 1.15, 0.08, 0, 2.95, 12.78, materials.black, train);
-    box(3.55, 0.91, 0.04, 0, 2.97, 12.84, materials.glass, train);
-
-    // Front lights
-    for (const x of [-1.85, 1.85]) {
-        box(
-            0.55, 0.32, 0.13,
-            x, 1.35, 12.9,
-            materials.light,
-            train
-        );
-
-        const lamp = new THREE.PointLight(0xffffff, 4, 12);
-        lamp.position.set(x, 1.35, 13.5);
-        train.add(lamp);
-    }
-
-    box(4.2, 0.4, 0.25, 0, 0.85, 12.95, materials.dark, train);
-
-    train.position.set(0, 0, -27);
-}
-
-/* =====================================
-   PLAYER
-===================================== */
-
-function createPlayer() {
-    player = new THREE.Group();
-    scene.add(player);
-
-    const clothes = mat(0x245b99);
-    const skin = mat(0xc99576);
-    const pants = mat(0x202b39);
-    const shoes = mat(0x10151b);
-    const hair = mat(0x29201b);
-
-    const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.36, 0.72, 5, 12),
-        clothes
-    );
-
-    body.position.y = 1.2;
-    player.add(body);
-
-    const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.27, 24, 24),
-        skin
-    );
-
-    head.position.y = 2.05;
-    player.add(head);
-
-    const hairMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.275, 20, 12),
-        hair
-    );
-
-    hairMesh.scale.set(1, 0.48, 1);
-    hairMesh.position.y = 2.2;
-    player.add(hairMesh);
-
-    player.userData.limbs = [];
-
-    for (const side of [-1, 1]) {
-        const arm = new THREE.Mesh(
-            new THREE.CapsuleGeometry(0.11, 0.55, 4, 10),
-            clothes
-        );
-
-        arm.position.set(side * 0.46, 1.3, 0);
-        player.add(arm);
-
-        const leg = new THREE.Mesh(
-            new THREE.CapsuleGeometry(0.14, 0.52, 4, 10),
-            pants
-        );
-
-        leg.position.set(side * 0.19, 0.45, 0);
-        player.add(leg);
-
-        player.userData.limbs.push({
-            mesh: arm,
-            type: "arm",
-            side
-        });
-
-        player.userData.limbs.push({
-            mesh: leg,
-            type: "leg",
-            side
-        });
-
-        const hand = new THREE.Mesh(
-            new THREE.SphereGeometry(0.12, 12, 12),
-            skin
-        );
-
-        hand.position.set(side * 0.48, 0.91, 0);
-        player.add(hand);
-
-        const shoe = new THREE.Mesh(
-            new THREE.BoxGeometry(0.32, 0.17, 0.48),
-            shoes
-        );
-
-        shoe.position.set(side * 0.19, 0.12, -0.08);
-        player.add(shoe);
-    }
-
-    player.position.set(-7, WORLD.floorY, 10);
-}
-
-/* =====================================
-   PASSENGERS
-===================================== */
-
-function createPassengers() {
-    const colors = [
-        0x3b6fa2,
-        0x7d453b,
-        0x384b40,
-        0x806c9b,
-        0x9b743c,
-        0x454e5b
-    ];
-
-    for (let i = 0; i < 8; i++) {
-        const person = new THREE.Group();
-
-        const shirt = mat(colors[i % colors.length]);
-        const skin = mat(0xc99576);
-
-        const body = new THREE.Mesh(
-            new THREE.CapsuleGeometry(0.29, 0.65, 4, 10),
-            shirt
-        );
-
-        body.position.y = 1.1;
-        person.add(body);
-
-        const head = new THREE.Mesh(
-            new THREE.SphereGeometry(0.23, 16, 16),
-            skin
-        );
-
-        head.position.y = 1.85;
-        person.add(head);
-
-        for (const side of [-1, 1]) {
-            box(
-                0.18, 0.65, 0.2,
-                side * 0.15, 0.35, 0,
-                materials.dark,
-                person
-            );
-        }
-
-        person.position.set(
-            -7 + (i % 2) * 2,
-            WORLD.floorY,
-            -42 + i * 11
-        );
-
-        person.userData.phase = i * 1.7;
-        passengers.push(person);
-        scene.add(person);
-    }
-}
-
-/* =====================================
-   SIGNS
-===================================== */
-
-function createTextTexture(text, background, color) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 256;
-
-    const ctx = canvas.getContext("2d");
-
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, 1024, 256);
-
-    ctx.fillStyle = color;
-    ctx.font = "bold 100px Arial";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, 512, 128);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    return texture;
-}
-
-function createSigns() {
-    const signs = [
-        ["ЦЕНТРАЛЬНАЯ", -22],
-        ["ВЫХОД", 25]
-    ];
-
-    for (const [text, z] of signs) {
-        box(8, 1.8, 0.25, 0, 9, z, materials.dark);
-
-        const sign = new THREE.Mesh(
-            new THREE.PlaneGeometry(7.7, 1.5),
-            new THREE.MeshBasicMaterial({
-                map: createTextTexture(text, "#12324d", "#ffffff")
-            })
-        );
-
-        sign.position.set(0, 9, z + 0.15);
-        scene.add(sign);
-    }
-}
-
-/* =====================================
-   CONTROLS
-===================================== */
-
-function setupControls() {
-    const map = {
-        w: "forward",
-        arrowup: "forward",
-        s: "back",
-        arrowdown: "back",
-        a: "left",
-        arrowleft: "left",
-        d: "right",
-        arrowright: "right"
-    };
-
-    window.addEventListener("keydown", event => {
-        const key = event.key.toLowerCase();
-
-        if (map[key]) {
-            keys[map[key]] = true;
-            event.preventDefault();
-        }
-
-        if (key === " " && !event.repeat) {
-            jump();
-            event.preventDefault();
-        }
-    });
-
-    window.addEventListener("keyup", event => {
-        const key = event.key.toLowerCase();
-
-        if (map[key]) {
-            keys[map[key]] = false;
-        }
-    });
-
-    window.addEventListener("blur", clearKeys);
-
-    document.querySelectorAll("[data-move]").forEach(button => {
-        const direction = button.dataset.move;
-
-        button.addEventListener("pointerdown", event => {
-            event.preventDefault();
-            keys[direction] = true;
-
-            if (button.setPointerCapture) {
-                button.setPointerCapture(event.pointerId);
-            }
-        });
-
-        const release = () => {
-            keys[direction] = false;
-        };
-
-        button.addEventListener("pointerup", release);
-        button.addEventListener("pointercancel", release);
-        button.addEventListener("lostpointercapture", release);
-    });
-
-    const cameraButton = document.getElementById("cameraToggle");
-
-    if (cameraButton) {
-        cameraButton.addEventListener("click", toggleCamera);
-    }
-
-    const jumpButton = document.getElementById("jumpButton");
-
-    if (jumpButton) {
-        jumpButton.addEventListener("click", jump);
-    }
-}
-
-function clearKeys() {
-    Object.keys(keys).forEach(key => {
-        keys[key] = false;
-    });
-}
-
-function toggleCamera() {
-    firstPerson = !firstPerson;
-
-    if (player) {
-        player.visible = !firstPerson;
-    }
-
-    const button = document.getElementById("cameraToggle");
-
-    if (button) {
-        button.textContent = firstPerson ? "1 ЛИЦО" : "КАМЕРА";
-    }
-}
-
-/* =====================================
-   JUMP PHYSICS
-===================================== */
-
-function jump() {
-    if (!player || jumping) return;
-
-    jumping = true;
-    verticalVelocity = WORLD.jumpPower;
-}
-
-/* =====================================
-   COLLISION AND MOVEMENT
-===================================== */
-
-function updatePlayer(delta) {
-    let dx = 0;
-    let dz = 0;
-
-    if (keys.forward) dz -= 1;
-    if (keys.back) dz += 1;
-    if (keys.left) dx -= 1;
-    if (keys.right) dx += 1;
-
-    const moving = dx !== 0 || dz !== 0;
-
-    if (moving) {
-        const length = Math.hypot(dx, dz);
-        dx /= length;
-        dz /= length;
-
-        const oldX = player.position.x;
-        const oldZ = player.position.z;
-
-        const nextX = oldX + dx * WORLD.speed * delta;
-        const nextZ = oldZ + dz * WORLD.speed * delta;
-
-        // Only walk on the two platforms.
-        const side = oldX < 0 ? -1 : 1;
-
-        const minX = side < 0 ? -15.8 : 3.8;
-        const maxX = side < 0 ? -3.8 : 15.8;
-
-        player.position.x = THREE.MathUtils.clamp(
-            nextX,
-            minX,
-            maxX
-        );
-
-        player.position.z = THREE.MathUtils.clamp(
-            nextZ,
-            -58,
-            58
-        );
-
-        // Correct direction of character rotation.
-        player.rotation.y = Math.atan2(-dx, dz);
-
-        // Train collision safety.
-        const inTrainZone =
-            player.position.z > -41 &&
-            player.position.z < -12.5 &&
-            Math.abs(player.position.x) < 3.3;
-
-        if (inTrainZone) {
-            player.position.x = oldX;
-            player.position.z = oldZ;
-        }
-    }
-
-    // Jump physics
-    if (jumping) {
-        verticalVelocity -= WORLD.gravity * delta;
-        player.position.y += verticalVelocity * delta;
-
-        if (player.position.y <= WORLD.floorY) {
-            player.position.y = WORLD.floorY;
-            verticalVelocity = 0;
-            jumping = false;
-        }
-    } else if (!moving) {
-        player.position.y = WORLD.floorY;
-    }
-
-    // Walking animation
-    const t = clock.elapsedTime;
-
-    for (const limb of player.userData.limbs) {
-        if (moving && !jumping) {
-            const swing = Math.sin(t * 9) * 0.45;
-
-            limb.mesh.rotation.x =
-                swing * (limb.type === "arm" ? -1 : 1) *
-                limb.side;
-        } else {
-            limb.mesh.rotation.x *= 0.8;
-        }
-    }
-
-    const speedText = document.getElementById("speed");
-
-    if (speedText) {
-        speedText.textContent = moving ? "5 км/ч" : "0 км/ч";
-    }
-}
-
-/* =====================================
-   CAMERA
-===================================== */
-
-function updateCamera(delta) {
-    if (firstPerson) {
-        const forward = new THREE.Vector3(0, 0, -1)
-            .applyQuaternion(player.quaternion);
-
-        const target = new THREE.Vector3(
-            player.position.x,
-            player.position.y + 2.05,
-            player.position.z
-        );
-
-        camera.position.lerp(
-            target,
-            1 - Math.exp(-12 * delta)
-        );
-
-        const lookTarget = camera.position.clone().add(
-            forward.multiplyScalar(10)
-        );
-
-        camera.lookAt(lookTarget);
-    } else {
-        const offset = new THREE.Vector3(0, 4.1, 7.5);
-
-        offset.applyQuaternion(player.quaternion);
-
-        const target = player.position.clone().add(offset);
-
-        camera.position.lerp(
-            target,
-            1 - Math.exp(-5 * delta)
-        );
-
-        camera.lookAt(
-            player.position.x,
-            player.position.y + 1.25,
-            player.position.z
-        );
-    }
-}
-
-/* =====================================
-   PASSENGER ANIMATION
-===================================== */
-
-function updatePassengers() {
-    const t = clock.elapsedTime;
-
-    for (const person of passengers) {
-        person.position.y =
-            WORLD.floorY +
-            Math.sin(t * 1.4 + person.userData.phase) * 0.025;
-    }
-}
-
-/* =====================================
-   DOOR ANIMATION
-===================================== */
-
-function updateDoors(delta) {
-    for (const door of doors) {
-        const target = door.open ? 0.48 : 0;
-
-        door.progress = THREE.MathUtils.damp(
-            door.progress,
-            target,
-            3,
-            delta
-        );
-
-        door.left.position.z = -0.24 - door.progress;
-        door.right.position.z = 0.24 + door.progress;
-    }
-}
-
-/* =====================================
-   GAME LOOP
-===================================== */
-
-function animate() {
-    animationId = requestAnimationFrame(animate);
-
-    const delta = Math.min(clock.getDelta(), 0.05);
-
-    updatePlayer(delta);
-    updateCamera(delta);
-    updatePassengers();
-    updateDoors(delta);
-
-    renderer.render(scene, camera);
-}
-
-/* =====================================
-   RESIZE
-===================================== */
-
-function resizeGame() {
-    if (!renderer || !camera) return;
-
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-
-    renderer.setSize(innerWidth, innerHeight);
-}
-
-/* =====================================
-   START
-===================================== */
-
-if (document.readyState === "loading") {
-    document.addEventListener(
-        "DOMContentLoaded",
-        startMetroGame,
-        { once: true }
-    );
-} else {
-    startMetroGame();
-}
+animate();
+
+// Кнопки меню
+$("startBtn").addEventListener("click",()=>{
+  $("centerMessage").classList.add("hidden");
+  started=true;
+  toast("Игра началась");
+});
+
+$("pauseBtn").addEventListener("click",()=>{
+  paused=true;
+  $("pauseOverlay").classList.add("show");
+});
+
+$("resumeBtn").addEventListener("click",()=>{
+  paused=false;
+  $("pauseOverlay").classList.remove("show");
+});
+
+$("interactBtn").addEventListener("click",interact);
+
+$("jumpBtn").addEventListener("click",()=>{
+  toast("Прыжок доступен в режиме исследования");
+});
+
+$("runBtn").addEventListener("touchstart",e=>{
+  e.preventDefault();
+  run=true;
+});
+
+$("runBtn").addEventListener("touchend",()=>{
+  run=false;
+});
+
+$("exitBtn").addEventListener("click",exitTrain);
+
+$("throttle").addEventListener("input",e=>{
+  throttle=Number(e.target.value);
+});
+
+$("brakeBtn").addEventListener("pointerdown",()=>{
+  throttle=0;
+  $("throttle").value=0;
+  speed=Math.max(0,speed-8);
+  toast("Торможение");
+});
+
+$("doorBtn").addEventListener("click",()=>{
+  if(speed>1){
+    toast("Нельзя открыть двери во время движения");
+    return;
+  }
+
+  doorsOpen=!doorsOpen;
+  toast(doorsOpen?"Двери открыты":"Двери закрыты");
+});
+
+$("hornBtn").addEventListener("click",()=>{
+  toast("Сигнал поезда");
+});
+
+// Мобильные кнопки движения
+document.querySelectorAll("[data-move]").forEach(btn=>{
+  const k=btn.dataset.move;
+
+  const on=e=>{
+    e.preventDefault();
+    move[k]=true;
+  };
+
+  const off=e=>{
+    e.preventDefault();
+    move[k]=false;
+  };
+
+  btn.addEventListener("pointerdown",on);
+  btn.addEventListener("pointerup",off);
+  btn.addEventListener("pointerleave",off);
+  btn.addEventListener("pointercancel",off);
+});
+
+// Клавиатура
+addEventListener("keydown",e=>{
+  keys[e.code]=true;
+
+  if(e.code==="KeyE"&&!e.repeat)interact();
+  if(e.code==="Escape")$("pauseBtn").click();
+  if(e.code==="ShiftLeft")run=true;
+});
+
+addEventListener("keyup",e=>{
+  keys[e.code]=false;
+
+  if(e.code==="ShiftLeft")run=false;
+});
+
+// Обзор свайпом
+canvas.addEventListener("pointerdown",e=>{
+  dragging=true;
+  lastX=e.clientX;
+  lastY=e.clientY;
+});
+
+addEventListener("pointerup",()=>{
+  dragging=false;
+});
+
+addEventListener("pointermove",e=>{
+  if(!dragging||mode!=="walk"||!started)return;
+
+  const dx=e.clientX-lastX;
+  const dy=e.clientY-lastY;
+
+  lastX=e.clientX;
+  lastY=e.clientY;
+
+  yaw-=dx*.004;
+
+  pitch=THREE.MathUtils.clamp(
+    pitch-dy*.002,-.35,.3
+  );
+});
+
+// Изменение размеров
+addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+
+  renderer.setPixelRatio(
+    Math.min(devicePixelRatio,1.7)
+  );
+
+  renderer.setSize(innerWidth,innerHeight);
+
+  if(started)setMode(mode);
+});
+
+setMode("walk");
