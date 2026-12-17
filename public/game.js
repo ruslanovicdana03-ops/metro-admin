@@ -1,32 +1,85 @@
+
 "use strict";
 
-/* ==================================
-   METRO PLAYER 3D ULTIMATE V3
-================================== */
+/* =====================================
+   METRO PLAYER 3D ULTIMATE V4
+===================================== */
 
 let scene, camera, renderer;
-let player, train;
+let player, train, clock;
 let firstPerson = false;
-let animationId;
+let jumping = false;
+let verticalVelocity = 0;
+let animationId = null;
+let passengers = [];
+let doors = [];
 
-const keys = {};
-const clock = new THREE.Clock();
-
-const WORLD = {
-    width: 34,
-    length: 120,
-    playerSpeed: 5.5
+const keys = {
+    forward: false,
+    back: false,
+    left: false,
+    right: false
 };
 
-/* ==================================
+const WORLD = {
+    speed: 5.5,
+    gravity: 19,
+    jumpPower: 7.5,
+    floorY: 0.35
+};
+
+let materials = {};
+
+function showStatus(text) {
+    const el = document.getElementById("message");
+    if (el) el.textContent = text;
+}
+
+function mat(color, roughness = 0.7, metalness = 0) {
+    return new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness
+    });
+}
+
+function box(w, h, d, x, y, z, material, parent = scene) {
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        material
+    );
+
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+
+    return mesh;
+}
+
+function cylinder(r, h, x, y, z, material, parent = scene) {
+    const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, h, 24),
+        material
+    );
+
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+
+    return mesh;
+}
+
+/* =====================================
    INITIALIZATION
-================================== */
+===================================== */
 
 function startMetroGame() {
     const canvas = document.getElementById("world");
 
     if (!window.THREE || !canvas) {
-        showStatus("ОШИБКА ЗАГРУЗКИ");
+        showStatus("ОШИБКА ЗАГРУЗКИ THREE.JS");
         return;
     }
 
@@ -57,10 +110,10 @@ function startMetroGame() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
 
-    resizeGame();
+    clock = new THREE.Clock();
 
-    createLighting();
     createMaterials();
+    createLighting();
     createStation();
     createRails();
     createTrain();
@@ -69,89 +122,33 @@ function startMetroGame() {
     createSigns();
     setupControls();
 
-    camera.position.set(-11, 5, 18);
+    resizeGame();
+
+    window.addEventListener("resize", resizeGame);
+
+    camera.position.set(-7, 4, 18);
     camera.lookAt(-7, 1.5, 10);
 
-    showStatus("METRO WORLD ONLINE");
+    showStatus("METRO PLAYER 3D V4");
 
     animate();
 
-    console.log("METRO PLAYER 3D ULTIMATE V3 STARTED");
+    console.log("METRO PLAYER V4 READY");
 }
 
-/* ==================================
-   LIGHTING
-================================== */
-
-let materials = {};
-
-function createLighting() {
-    const ambient = new THREE.HemisphereLight(
-        0xc8ddf5,
-        0x28212a,
-        1.7
-    );
-
-    scene.add(ambient);
-
-    const mainLight = new THREE.DirectionalLight(
-        0xffe8d0,
-        2.0
-    );
-
-    mainLight.position.set(-15, 28, 15);
-    mainLight.castShadow = true;
-
-    mainLight.shadow.mapSize.set(2048, 2048);
-    mainLight.shadow.camera.left = -35;
-    mainLight.shadow.camera.right = 35;
-    mainLight.shadow.camera.top = 35;
-    mainLight.shadow.camera.bottom = -35;
-
-    scene.add(mainLight);
-
-    for (let z = -48; z <= 48; z += 16) {
-        const light = new THREE.PointLight(
-            0xffe8cf,
-            22,
-            24
-        );
-
-        light.position.set(0, 10.5, z);
-        scene.add(light);
-    }
-}
-
-/* ==================================
+/* =====================================
    MATERIALS
-================================== */
+===================================== */
 
 function createMaterials() {
-    materials.floor = new THREE.MeshStandardMaterial({
-        color: 0x777d83,
-        roughness: 0.75
-    });
-
-    materials.wall = new THREE.MeshStandardMaterial({
-        color: 0xb0b4b8,
-        roughness: 0.8
-    });
-
-    materials.dark = new THREE.MeshStandardMaterial({
-        color: 0x121b24,
-        roughness: 0.55
-    });
-
-    materials.metal = new THREE.MeshStandardMaterial({
-        color: 0x87939c,
-        metalness: 0.85,
-        roughness: 0.25
-    });
-
-    materials.yellow = new THREE.MeshStandardMaterial({
-        color: 0xffc629,
-        roughness: 0.6
-    });
+    materials.floor = mat(0x777d83, 0.8);
+    materials.wall = mat(0xb0b4b8, 0.85);
+    materials.dark = mat(0x121b24, 0.6);
+    materials.metal = mat(0x87939c, 0.25, 0.85);
+    materials.yellow = mat(0xffc629);
+    materials.train = mat(0x155b8d, 0.25, 0.6);
+    materials.black = mat(0x090e13, 0.35);
+    materials.white = mat(0xe6e8e9, 0.35);
 
     materials.glass = new THREE.MeshPhysicalMaterial({
         color: 0x76b7d5,
@@ -161,23 +158,6 @@ function createMaterials() {
         opacity: 0.78
     });
 
-    materials.train = new THREE.MeshPhysicalMaterial({
-        color: 0x155b8d,
-        metalness: 0.6,
-        roughness: 0.24,
-        clearcoat: 0.8
-    });
-
-    materials.white = new THREE.MeshStandardMaterial({
-        color: 0xe6e8e9,
-        roughness: 0.3
-    });
-
-    materials.black = new THREE.MeshStandardMaterial({
-        color: 0x090e13,
-        roughness: 0.3
-    });
-
     materials.light = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: 0xffffff,
@@ -185,106 +165,85 @@ function createMaterials() {
     });
 }
 
-/* ==================================
-   OBJECT HELPERS
-================================== */
+/* =====================================
+   LIGHTING
+===================================== */
 
-function box(w, h, d, x, y, z, material, parent = scene) {
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        material
+function createLighting() {
+    scene.add(
+        new THREE.HemisphereLight(
+            0xc8ddf5,
+            0x28212a,
+            1.7
+        )
     );
 
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    const main = new THREE.DirectionalLight(
+        0xffe8d0,
+        2
+    );
 
-    parent.add(mesh);
-    return mesh;
-}
+    main.position.set(-15, 28, 15);
+    main.castShadow = true;
+    main.shadow.mapSize.set(1024, 1024);
+    main.shadow.camera.left = -35;
+    main.shadow.camera.right = 35;
+    main.shadow.camera.top = 35;
+    main.shadow.camera.bottom = -35;
 
-function cylinder(radius, height, x, y, z, material, parent = scene) {
-    const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(
-            radius,
-            radius,
-            height,
+    scene.add(main);
+
+    for (let z = -48; z <= 48; z += 16) {
+        const light = new THREE.PointLight(
+            0xffe8cf,
+            18,
             24
-        ),
-        material
-    );
+        );
 
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-
-    parent.add(mesh);
-    return mesh;
+        light.position.set(0, 10.5, z);
+        scene.add(light);
+    }
 }
 
-/* ==================================
+/* =====================================
    STATION
-================================== */
+===================================== */
 
 function createStation() {
-
-    // MAIN FLOOR
-
-    box(
-        34, 0.5, 120,
-        0, -0.3, 0,
-        materials.floor
-    );
-
-    // WALLS
+    box(34, 0.5, 120, 0, -0.3, 0, materials.floor);
 
     box(0.8, 13, 120, -17, 6, 0, materials.wall);
     box(0.8, 13, 120, 17, 6, 0, materials.wall);
 
-    // CEILING
-
     box(34, 0.7, 120, 0, 13, 0, materials.dark);
 
-    // PLATFORM
-
+    // Platforms
     box(8, 0.45, 120, -7, 0.1, 0, materials.wall);
     box(8, 0.45, 120, 7, 0.1, 0, materials.wall);
 
-    // PLATFORM EDGE
-
-    box(
-        0.25, 0.07, 120,
-        -3, 0.35, 0,
-        materials.yellow
-    );
-
-    box(
-        0.25, 0.07, 120,
-        3, 0.35, 0,
-        materials.yellow
-    );
-
-    // WALL PANELS
-
-    for (let z = -54; z <= 54; z += 9) {
+    // Safety lines
+    for (const x of [-3, 3]) {
         box(
-            0.12, 0.5, 8,
-            -16.5, 4, z,
-            materials.yellow
-        );
-
-        box(
-            0.12, 0.5, 8,
-            16.5, 4, z,
+            0.25, 0.07, 120,
+            x, 0.35, 0,
             materials.yellow
         );
     }
 
-    // COLUMNS
+    // Wall details
+    for (let z = -54; z <= 54; z += 9) {
+        for (const x of [-16.5, 16.5]) {
+            box(
+                0.12, 0.5, 8,
+                x, 4, z,
+                materials.yellow
+            );
+        }
+    }
 
+    // Columns
     for (let z = -48; z <= 48; z += 16) {
         for (const x of [-12, 12]) {
-
             box(
                 1.2, 10.5, 1.2,
                 x, 5, z,
@@ -299,8 +258,7 @@ function createStation() {
         }
     }
 
-    // CEILING LIGHT PANELS
-
+    // Ceiling lamps
     for (let z = -48; z <= 48; z += 12) {
         box(
             5, 0.12, 1.5,
@@ -308,54 +266,27 @@ function createStation() {
             materials.light
         );
     }
-
-    // FLOOR DECORATION
-
-    for (let z = -55; z <= 55; z += 5) {
-        box(
-            7.5, 0.025, 0.035,
-            -7, 0.34, z,
-            materials.dark
-        );
-    }
 }
 
-/* ==================================
+/* =====================================
    RAILWAY
-================================== */
+===================================== */
 
 function createRails() {
+    const sleepers = mat(0x493b31);
+    const gravel = mat(0x34383b);
 
-    const sleeperMaterial = new THREE.MeshStandardMaterial({
-        color: 0x493b31,
-        roughness: 0.95
-    });
-
-    const gravelMaterial = new THREE.MeshStandardMaterial({
-        color: 0x34383b,
-        roughness: 1
-    });
-
-    box(
-        5.5, 0.15, 120,
-        0, -0.08, 0,
-        gravelMaterial
-    );
-
-    // SLEEPERS
+    box(5.5, 0.15, 120, 0, -0.08, 0, gravel);
 
     for (let z = -58; z <= 58; z += 1.8) {
         box(
             5, 0.2, 0.38,
             0, -0.03, z,
-            sleeperMaterial
+            sleepers
         );
     }
 
-    // METAL RAILS
-
     for (const x of [-1.5, 1.5]) {
-
         box(
             0.18, 0.22, 120,
             x, 0.15, 0,
@@ -364,114 +295,57 @@ function createRails() {
     }
 }
 
-/* ==================================
-   DETAILED TRAIN
-================================== */
+/* =====================================
+   TRAIN
+===================================== */
 
 function createTrain() {
-
     train = new THREE.Group();
     scene.add(train);
 
-    // MAIN BODY
+    box(5.2, 3.3, 25, 0, 2.15, 0, materials.train, train);
+    box(5.35, 0.65, 25.3, 0, 0.65, 0, materials.dark, train);
+    box(5, 0.3, 24.5, 0, 3.95, 0, materials.metal, train);
 
-    box(
-        5.2, 3.3, 25,
-        0, 2.15, 0,
-        materials.train,
-        train
-    );
-
-    // LOWER BODY
-
-    box(
-        5.35, 0.65, 25.3,
-        0, 0.65, 0,
-        materials.dark,
-        train
-    );
-
-    // ROOF
-
-    box(
-        5.0, 0.3, 24.5,
-        0, 3.95, 0,
-        materials.metal,
-        train
-    );
-
-    // ROOF EQUIPMENT
-
-    box(
-        2.5, 0.18, 7,
-        0, 4.17, -3,
-        materials.dark,
-        train
-    );
-
-    // SIDE DETAILS
+    box(2.5, 0.18, 7, 0, 4.17, -3, materials.dark, train);
 
     for (const side of [-1, 1]) {
-
-        // WINDOWS
-
         for (let z = -10; z <= 10; z += 5) {
-
             box(
                 0.045, 1.25, 3.4,
                 side * 2.625, 2.75, z,
                 materials.glass,
                 train
             );
-
-            // WINDOW FRAME
-
-            for (const y of [2.08, 3.42]) {
-                box(
-                    0.08, 0.09, 3.55,
-                    side * 2.65, y, z,
-                    materials.metal,
-                    train
-                );
-            }
-
-            for (const zz of [-1.8, 1.8]) {
-                box(
-                    0.08, 1.45, 0.09,
-                    side * 2.65, 2.75, z + zz,
-                    materials.metal,
-                    train
-                );
-            }
         }
 
-        // DOORS
-
+        // Doors with two sliding panels
         for (const z of [-5, 5]) {
+            const doorGroup = new THREE.Group();
+            doorGroup.position.set(side * 2.68, 1.95, z);
+            train.add(doorGroup);
 
-            box(
-                0.07, 2.3, 0.95,
-                side * 2.67, 1.95, z,
+            const leftDoor = box(
+                0.08, 2.25, 0.45,
+                0, 0, -0.24,
                 materials.dark,
-                train
+                doorGroup
             );
 
-            box(
-                0.09, 2.15, 0.07,
-                side * 2.72, 1.95, z,
-                materials.metal,
-                train
+            const rightDoor = box(
+                0.08, 2.25, 0.45,
+                0, 0, 0.24,
+                materials.dark,
+                doorGroup
             );
 
-            box(
-                0.1, 0.07, 1,
-                side * 2.72, 3.05, z,
-                materials.metal,
-                train
-            );
+            doors.push({
+                left: leftDoor,
+                right: rightDoor,
+                progress: 0,
+                open: false
+            });
         }
-
-        // SIDE STRIPE
 
         box(
             0.04, 0.17, 24,
@@ -480,13 +354,10 @@ function createTrain() {
             train
         );
 
-        // WHEELS
-
         for (const z of [-9, 9]) {
-
             const wheel = new THREE.Mesh(
                 new THREE.CylinderGeometry(
-                    0.48, 0.48, 0.32, 28
+                    0.48, 0.48, 0.32, 24
                 ),
                 materials.black
             );
@@ -494,18 +365,10 @@ function createTrain() {
             wheel.rotation.z = Math.PI / 2;
             wheel.position.set(side * 2.55, 0.48, z);
             train.add(wheel);
-
-            cylinder(
-                0.2, 0.34,
-                side * 2.56, 0.48, z,
-                materials.metal,
-                train
-            );
         }
     }
 
-    // FRONT NOSE
-
+    // Front nose
     const nose = new THREE.Mesh(
         new THREE.SphereGeometry(1, 32, 20),
         materials.train
@@ -515,26 +378,12 @@ function createTrain() {
     nose.position.set(0, 2.15, 12.2);
     train.add(nose);
 
-    // FRONT WINDSHIELD
+    // Windshield
+    box(3.8, 1.15, 0.08, 0, 2.95, 12.78, materials.black, train);
+    box(3.55, 0.91, 0.04, 0, 2.97, 12.84, materials.glass, train);
 
-    box(
-        3.8, 1.15, 0.08,
-        0, 2.95, 12.78,
-        materials.black,
-        train
-    );
-
-    box(
-        3.55, 0.91, 0.04,
-        0, 2.97, 12.84,
-        materials.glass,
-        train
-    );
-
-    // FRONT LIGHTS
-
+    // Front lights
     for (const x of [-1.85, 1.85]) {
-
         box(
             0.55, 0.32, 0.13,
             x, 1.35, 12.9,
@@ -542,81 +391,29 @@ function createTrain() {
             train
         );
 
-        const lamp = new THREE.PointLight(
-            0xffffff,
-            5,
-            12
-        );
-
+        const lamp = new THREE.PointLight(0xffffff, 4, 12);
         lamp.position.set(x, 1.35, 13.5);
         train.add(lamp);
     }
 
-    // FRONT LOWER PANEL
-
-    box(
-        4.2, 0.4, 0.25,
-        0, 0.85, 12.95,
-        materials.dark,
-        train
-    );
-
-    // DESTINATION SIGN
-
-    const destination = createTextTexture(
-        "ЦЕНТРАЛЬНАЯ",
-        "#102a40",
-        "#ffffff"
-    );
-
-    const destinationMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.4, 0.45),
-        new THREE.MeshBasicMaterial({
-            map: destination
-        })
-    );
-
-    destinationMesh.position.set(0, 3.7, 12.92);
-    train.add(destinationMesh);
+    box(4.2, 0.4, 0.25, 0, 0.85, 12.95, materials.dark, train);
 
     train.position.set(0, 0, -27);
 }
 
-/* ==================================
-   PLAYER CHARACTER
-================================== */
+/* =====================================
+   PLAYER
+===================================== */
 
 function createPlayer() {
-
     player = new THREE.Group();
-
     scene.add(player);
 
-    const clothes = new THREE.MeshStandardMaterial({
-        color: 0x245b99,
-        roughness: 0.85
-    });
-
-    const skin = new THREE.MeshStandardMaterial({
-        color: 0xc99576,
-        roughness: 0.9
-    });
-
-    const pants = new THREE.MeshStandardMaterial({
-        color: 0x202b39,
-        roughness: 0.9
-    });
-
-    const shoes = new THREE.MeshStandardMaterial({
-        color: 0x10151b,
-        roughness: 0.8
-    });
-
-    const hair = new THREE.MeshStandardMaterial({
-        color: 0x29201b
-    });
-
-    // BODY
+    const clothes = mat(0x245b99);
+    const skin = mat(0xc99576);
+    const pants = mat(0x202b39);
+    const shoes = mat(0x10151b);
+    const hair = mat(0x29201b);
 
     const body = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.36, 0.72, 5, 12),
@@ -624,10 +421,7 @@ function createPlayer() {
     );
 
     body.position.y = 1.2;
-    body.castShadow = true;
     player.add(body);
-
-    // HEAD
 
     const head = new THREE.Mesh(
         new THREE.SphereGeometry(0.27, 24, 24),
@@ -635,10 +429,7 @@ function createPlayer() {
     );
 
     head.position.y = 2.05;
-    head.castShadow = true;
     player.add(head);
-
-    // HAIR
 
     const hairMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.275, 20, 12),
@@ -649,25 +440,36 @@ function createPlayer() {
     hairMesh.position.y = 2.2;
     player.add(hairMesh);
 
-    // ARMS
-
     player.userData.limbs = [];
 
     for (const side of [-1, 1]) {
-
         const arm = new THREE.Mesh(
             new THREE.CapsuleGeometry(0.11, 0.55, 4, 10),
             clothes
         );
 
         arm.position.set(side * 0.46, 1.3, 0);
-        arm.rotation.z = side * -0.13;
-        arm.castShadow = true;
         player.add(arm);
 
-        player.userData.limbs.push(arm);
+        const leg = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.14, 0.52, 4, 10),
+            pants
+        );
 
-        // HANDS
+        leg.position.set(side * 0.19, 0.45, 0);
+        player.add(leg);
+
+        player.userData.limbs.push({
+            mesh: arm,
+            type: "arm",
+            side
+        });
+
+        player.userData.limbs.push({
+            mesh: leg,
+            type: "leg",
+            side
+        });
 
         const hand = new THREE.Mesh(
             new THREE.SphereGeometry(0.12, 12, 12),
@@ -676,21 +478,6 @@ function createPlayer() {
 
         hand.position.set(side * 0.48, 0.91, 0);
         player.add(hand);
-
-        // LEGS
-
-        const leg = new THREE.Mesh(
-            new THREE.CapsuleGeometry(0.14, 0.52, 4, 10),
-            pants
-        );
-
-        leg.position.set(side * 0.19, 0.45, 0);
-        leg.castShadow = true;
-        player.add(leg);
-
-        player.userData.limbs.push(leg);
-
-        // SHOES
 
         const shoe = new THREE.Mesh(
             new THREE.BoxGeometry(0.32, 0.17, 0.48),
@@ -701,15 +488,14 @@ function createPlayer() {
         player.add(shoe);
     }
 
-    player.position.set(-7, 0.35, 10);
+    player.position.set(-7, WORLD.floorY, 10);
 }
 
-/* ==================================
+/* =====================================
    PASSENGERS
-================================== */
+===================================== */
 
 function createPassengers() {
-
     const colors = [
         0x3b6fa2,
         0x7d453b,
@@ -720,17 +506,10 @@ function createPassengers() {
     ];
 
     for (let i = 0; i < 8; i++) {
-
         const person = new THREE.Group();
 
-        const shirt = new THREE.MeshStandardMaterial({
-            color: colors[i % colors.length],
-            roughness: 0.9
-        });
-
-        const skin = new THREE.MeshStandardMaterial({
-            color: 0xc99576
-        });
+        const shirt = mat(colors[i % colors.length]);
+        const skin = mat(0xc99576);
 
         const body = new THREE.Mesh(
             new THREE.CapsuleGeometry(0.29, 0.65, 4, 10),
@@ -749,33 +528,31 @@ function createPassengers() {
         person.add(head);
 
         for (const side of [-1, 1]) {
-            const leg = new THREE.Mesh(
-                new THREE.BoxGeometry(0.18, 0.65, 0.2),
-                materials.dark
+            box(
+                0.18, 0.65, 0.2,
+                side * 0.15, 0.35, 0,
+                materials.dark,
+                person
             );
-
-            leg.position.set(side * 0.15, 0.35, 0);
-            person.add(leg);
         }
 
         person.position.set(
             -7 + (i % 2) * 2,
-            0.35,
+            WORLD.floorY,
             -42 + i * 11
         );
 
-        person.rotation.y = Math.PI;
-
+        person.userData.phase = i * 1.7;
+        passengers.push(person);
         scene.add(person);
     }
 }
 
-/* ==================================
-   TEXTURE AND SIGNS
-================================== */
+/* =====================================
+   SIGNS
+===================================== */
 
 function createTextTexture(text, background, color) {
-
     const canvas = document.createElement("canvas");
     canvas.width = 1024;
     canvas.height = 256;
@@ -798,30 +575,18 @@ function createTextTexture(text, background, color) {
 }
 
 function createSigns() {
-
     const signs = [
         ["ЦЕНТРАЛЬНАЯ", -22],
         ["ВЫХОД", 25]
     ];
 
     for (const [text, z] of signs) {
-
-        box(
-            8, 1.8, 0.25,
-            0, 9, z,
-            materials.dark
-        );
-
-        const texture = createTextTexture(
-            text,
-            "#12324d",
-            "#ffffff"
-        );
+        box(8, 1.8, 0.25, 0, 9, z, materials.dark);
 
         const sign = new THREE.Mesh(
             new THREE.PlaneGeometry(7.7, 1.5),
             new THREE.MeshBasicMaterial({
-                map: texture
+                map: createTextTexture(text, "#12324d", "#ffffff")
             })
         );
 
@@ -830,12 +595,11 @@ function createSigns() {
     }
 }
 
-/* ==================================
+/* =====================================
    CONTROLS
-================================== */
+===================================== */
 
 function setupControls() {
-
     const map = {
         w: "forward",
         arrowup: "forward",
@@ -848,17 +612,20 @@ function setupControls() {
     };
 
     window.addEventListener("keydown", event => {
-
         const key = event.key.toLowerCase();
 
         if (map[key]) {
             keys[map[key]] = true;
             event.preventDefault();
         }
+
+        if (key === " " && !event.repeat) {
+            jump();
+            event.preventDefault();
+        }
     });
 
     window.addEventListener("keyup", event => {
-
         const key = event.key.toLowerCase();
 
         if (map[key]) {
@@ -866,13 +633,13 @@ function setupControls() {
         }
     });
 
-    document.querySelectorAll("[data-move]").forEach(button => {
+    window.addEventListener("blur", clearKeys);
 
+    document.querySelectorAll("[data-move]").forEach(button => {
         const direction = button.dataset.move;
 
         button.addEventListener("pointerdown", event => {
             event.preventDefault();
-
             keys[direction] = true;
 
             if (button.setPointerCapture) {
@@ -889,82 +656,136 @@ function setupControls() {
         button.addEventListener("lostpointercapture", release);
     });
 
-    window.addEventListener("blur", () => {
-        Object.keys(keys).forEach(key => keys[key] = false);
-    });
-
     const cameraButton = document.getElementById("cameraToggle");
 
-    cameraButton.addEventListener("click", () => {
+    if (cameraButton) {
+        cameraButton.addEventListener("click", toggleCamera);
+    }
 
-        firstPerson = !firstPerson;
+    const jumpButton = document.getElementById("jumpButton");
 
-        cameraButton.textContent =
-            firstPerson ? "1 ЛИЦО" : "3 ЛИЦО";
+    if (jumpButton) {
+        jumpButton.addEventListener("click", jump);
+    }
+}
 
-        if (player) {
-            player.visible = !firstPerson;
-        }
+function clearKeys() {
+    Object.keys(keys).forEach(key => {
+        keys[key] = false;
     });
 }
 
-/* ==================================
-   MOVEMENT
-================================== */
+function toggleCamera() {
+    firstPerson = !firstPerson;
+
+    if (player) {
+        player.visible = !firstPerson;
+    }
+
+    const button = document.getElementById("cameraToggle");
+
+    if (button) {
+        button.textContent = firstPerson ? "1 ЛИЦО" : "КАМЕРА";
+    }
+}
+
+/* =====================================
+   JUMP PHYSICS
+===================================== */
+
+function jump() {
+    if (!player || jumping) return;
+
+    jumping = true;
+    verticalVelocity = WORLD.jumpPower;
+}
+
+/* =====================================
+   COLLISION AND MOVEMENT
+===================================== */
 
 function updatePlayer(delta) {
+    let dx = 0;
+    let dz = 0;
 
-    const speed = WORLD.playerSpeed * delta;
+    if (keys.forward) dz -= 1;
+    if (keys.back) dz += 1;
+    if (keys.left) dx -= 1;
+    if (keys.right) dx += 1;
 
-    let moving = false;
-
-    if (keys.forward) {
-        player.position.z -= speed;
-        moving = true;
-    }
-
-    if (keys.back) {
-        player.position.z += speed;
-        moving = true;
-    }
-
-    if (keys.left) {
-        player.position.x -= speed;
-        moving = true;
-    }
-
-    if (keys.right) {
-        player.position.x += speed;
-        moving = true;
-    }
-
-    player.position.x = THREE.MathUtils.clamp(
-        player.position.x,
-        -14,
-        14
-    );
-
-    player.position.z = THREE.MathUtils.clamp(
-        player.position.z,
-        -55,
-        55
-    );
+    const moving = dx !== 0 || dz !== 0;
 
     if (moving) {
+        const length = Math.hypot(dx, dz);
+        dx /= length;
+        dz /= length;
 
-        const angle = Math.atan2(
-            (keys.left ? -1 : 0) + (keys.right ? 1 : 0),
-            (keys.forward ? -1 : 0) + (keys.back ? 1 : 0)
+        const oldX = player.position.x;
+        const oldZ = player.position.z;
+
+        const nextX = oldX + dx * WORLD.speed * delta;
+        const nextZ = oldZ + dz * WORLD.speed * delta;
+
+        // Only walk on the two platforms.
+        const side = oldX < 0 ? -1 : 1;
+
+        const minX = side < 0 ? -15.8 : 3.8;
+        const maxX = side < 0 ? -3.8 : 15.8;
+
+        player.position.x = THREE.MathUtils.clamp(
+            nextX,
+            minX,
+            maxX
         );
 
-        if (keys.forward || keys.back || keys.left || keys.right) {
-            player.rotation.y = angle;
-        }
+        player.position.z = THREE.MathUtils.clamp(
+            nextZ,
+            -58,
+            58
+        );
 
-        player.position.y =
-            0.35 + Math.abs(Math.sin(clock.elapsedTime * 10)) * 0.035;
-    } else {
-        player.position.y = 0.35;
+        // Correct direction of character rotation.
+        player.rotation.y = Math.atan2(-dx, dz);
+
+        // Train collision safety.
+        const inTrainZone =
+            player.position.z > -41 &&
+            player.position.z < -12.5 &&
+            Math.abs(player.position.x) < 3.3;
+
+        if (inTrainZone) {
+            player.position.x = oldX;
+            player.position.z = oldZ;
+        }
+    }
+
+    // Jump physics
+    if (jumping) {
+        verticalVelocity -= WORLD.gravity * delta;
+        player.position.y += verticalVelocity * delta;
+
+        if (player.position.y <= WORLD.floorY) {
+            player.position.y = WORLD.floorY;
+            verticalVelocity = 0;
+            jumping = false;
+        }
+    } else if (!moving) {
+        player.position.y = WORLD.floorY;
+    }
+
+    // Walking animation
+    const t = clock.elapsedTime;
+
+    for (const limb of player.userData.limbs) {
+        if (moving && !jumping) {
+            const swing = Math.sin(t * 9) * 0.45;
+
+            limb.mesh.rotation.x =
+                swing * (limb.type === "arm" ? -1 : 1) *
+                limb.side;
+        } else {
+            limb.mesh.rotation.x *= 0.8;
+        }
     }
 
     const speedText = document.getElementById("speed");
@@ -974,54 +795,40 @@ function updatePlayer(delta) {
     }
 }
 
-/* ==================================
+/* =====================================
    CAMERA
-================================== */
+===================================== */
 
 function updateCamera(delta) {
-
-    let targetPosition;
-
     if (firstPerson) {
-
         const forward = new THREE.Vector3(0, 0, -1)
             .applyQuaternion(player.quaternion);
 
-        targetPosition = new THREE.Vector3(
+        const target = new THREE.Vector3(
             player.position.x,
             player.position.y + 2.05,
             player.position.z
         );
 
-        targetPosition.add(
-            forward.multiplyScalar(0.12)
+        camera.position.lerp(
+            target,
+            1 - Math.exp(-12 * delta)
         );
 
-        camera.position.lerp(targetPosition, 1 - Math.exp(-12 * delta));
-
-        const lookTarget = camera.position.clone()
-            .add(
-                new THREE.Vector3(0, 0, -1)
-                    .applyQuaternion(player.quaternion)
-                    .multiplyScalar(10)
-            );
+        const lookTarget = camera.position.clone().add(
+            forward.multiplyScalar(10)
+        );
 
         camera.lookAt(lookTarget);
-
     } else {
-
-        const offset = new THREE.Vector3(
-            0,
-            4.1,
-            7.5
-        );
+        const offset = new THREE.Vector3(0, 4.1, 7.5);
 
         offset.applyQuaternion(player.quaternion);
 
-        targetPosition = player.position.clone().add(offset);
+        const target = player.position.clone().add(offset);
 
         camera.position.lerp(
-            targetPosition,
+            target,
             1 - Math.exp(-5 * delta)
         );
 
@@ -1033,62 +840,80 @@ function updateCamera(delta) {
     }
 }
 
-/* ==================================
+/* =====================================
+   PASSENGER ANIMATION
+===================================== */
+
+function updatePassengers() {
+    const t = clock.elapsedTime;
+
+    for (const person of passengers) {
+        person.position.y =
+            WORLD.floorY +
+            Math.sin(t * 1.4 + person.userData.phase) * 0.025;
+    }
+}
+
+/* =====================================
+   DOOR ANIMATION
+===================================== */
+
+function updateDoors(delta) {
+    for (const door of doors) {
+        const target = door.open ? 0.48 : 0;
+
+        door.progress = THREE.MathUtils.damp(
+            door.progress,
+            target,
+            3,
+            delta
+        );
+
+        door.left.position.z = -0.24 - door.progress;
+        door.right.position.z = 0.24 + door.progress;
+    }
+}
+
+/* =====================================
    GAME LOOP
-================================== */
+===================================== */
 
 function animate() {
-
     animationId = requestAnimationFrame(animate);
 
     const delta = Math.min(clock.getDelta(), 0.05);
 
     updatePlayer(delta);
     updateCamera(delta);
+    updatePassengers();
+    updateDoors(delta);
 
     renderer.render(scene, camera);
 }
 
-/* ==================================
+/* =====================================
    RESIZE
-================================== */
+===================================== */
 
 function resizeGame() {
-
     if (!renderer || !camera) return;
 
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-
-    camera.aspect = width / height;
+    camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
 
-    renderer.setSize(width, height);
+    renderer.setSize(innerWidth, innerHeight);
 }
 
-window.addEventListener("resize", resizeGame);
-
-function showStatus(text) {
-
-    const status = document.getElementById("status");
-
-    if (status) {
-        status.textContent = text;
-    }
-}
-
-/* ==================================
+/* =====================================
    START
-================================== */
+===================================== */
 
 if (document.readyState === "loading") {
-
     document.addEventListener(
         "DOMContentLoaded",
-        startMetroGame
+        startMetroGame,
+        { once: true }
     );
-
 } else {
-
     startMetroGame();
-                }
+}
