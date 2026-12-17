@@ -1,43 +1,118 @@
 
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>METRO PLAYER 3D</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
 </head>
 <body>
-  <canvas id="world"></canvas>
+  <div id="game">
+    <canvas id="world"></canvas>
+    <div id="vignette"></div>
 
-  <div class="top-panel">
-    <div class="game-title">METRO PLAYER <span>3D</span></div>
-    <div class="location">СТАНЦИЯ · ПЛАТФОРМА</div>
-  </div>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">M</span>
+        <span>METRO <b>PLAYER</b><small>3D SIMULATOR</small></span>
+      </div>
+      <div class="top-status">
+        <span class="live-dot"></span>
+        <span id="status">СТАНЦИЯ «ЦЕНТРАЛЬНАЯ»</span>
+      </div>
+      <button id="pauseBtn" class="icon-btn">Ⅱ</button>
+    </header>
 
-  <div class="status-panel">
-    <div>РЕЖИМ: <b id="mode">ПАССАЖИР</b></div>
-    <div>СКОРОСТЬ: <b id="speed">0 км/ч</b></div>
-  </div>
+    <section class="hud-left">
+      <div class="hud-card">
+        <div class="eyebrow">РЕЖИМ</div>
+        <div id="modeLabel" class="hud-value">ПАССАЖИР</div>
+        <div class="hud-divider"></div>
+        <div class="eyebrow">ЛОКАЦИЯ</div>
+        <div id="locationLabel" class="hud-small">Платформа 1 · Центр</div>
+      </div>
+      <div class="objective">
+        <span class="objective-icon">◆</span>
+        <span id="objectiveText">Осмотритесь на станции</span>
+      </div>
+    </section>
 
-  <div class="controls">
-    <div class="movement">
-      <button data-move="forward">▲</button>
-      <div>
-        <button data-move="left">◀</button>
-        <button data-move="back">▼</button>
-        <button data-move="right">▶</button>
+    <section class="speed-panel" id="speedPanel">
+      <div class="speed-caption">СКОРОСТЬ</div>
+      <div class="speed-line">
+        <strong id="speed">0</strong><span>км/ч</span>
+      </div>
+      <div class="speed-track"><i id="speedFill"></i></div>
+      <div class="speed-bottom"><span>0</span><span>80</span></div>
+    </section>
+
+    <div class="center-message" id="centerMessage">
+      <div class="message-kicker">METRO SYSTEM</div>
+      <div class="message-title">Добро пожаловать</div>
+      <div class="message-sub">
+        Исследуйте станцию или садитесь в кабину машиниста
+      </div>
+      <button id="startBtn" class="primary-btn">
+        НАЧАТЬ ИГРУ <span>›</span>
+      </button>
+    </div>
+
+    <div class="crosshair" id="crosshair"><i></i><b></b></div>
+    <div class="interact-hint" id="interactHint">
+      E · ВЗАИМОДЕЙСТВОВАТЬ
+    </div>
+
+    <div class="mobile-controls" id="walkControls">
+      <div class="move-pad">
+        <button class="move up" data-move="forward">▲</button>
+        <button class="move left" data-move="left">◀</button>
+        <button class="move down" data-move="back">▼</button>
+        <button class="move right" data-move="right">▶</button>
+      </div>
+      <div class="action-pad">
+        <button id="jumpBtn" class="round-action">ПРЫЖОК</button>
+        <button id="runBtn" class="round-action">БЕГ</button>
+        <button id="interactBtn" class="round-action accent">ДЕЙСТВИЕ</button>
       </div>
     </div>
-    <div class="right-controls">
-      <button id="cameraToggle">КАМЕРА</button>
-      <button id="jumpButton">ПРЫЖОК</button>
+
+    <div class="driver-controls" id="driverControls">
+      <div class="driver-side">
+        <button id="brakeBtn" class="control-btn brake">ТОРМОЗ</button>
+        <button id="doorBtn" class="control-btn">ДВЕРИ</button>
+      </div>
+      <div class="throttle-wrap">
+        <div class="throttle-label">ТЯГА</div>
+        <input id="throttle" type="range" min="0" max="100" value="0">
+        <div class="throttle-numbers">
+          <span>0</span><span>50</span><span>100</span>
+        </div>
+      </div>
+      <div class="driver-side right-side">
+        <button id="hornBtn" class="control-btn">СИГНАЛ</button>
+        <button id="exitBtn" class="control-btn exit">ВЫЙТИ</button>
+      </div>
     </div>
+
+    <div class="bottom-hint" id="bottomHint">
+      WASD / кнопки · мышь или свайп для обзора · E взаимодействовать
+    </div>
+
+    <div class="pause-overlay" id="pauseOverlay">
+      <div class="pause-box">
+        <div class="message-kicker">METRO PLAYER 3D</div>
+        <h2>ПАУЗА</h2>
+        <p>Игра остановлена</p>
+        <button id="resumeBtn" class="primary-btn">ПРОДОЛЖИТЬ</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
   </div>
-
-  <div id="message">METRO PLAYER 3D</div>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
-  <script src="game.js"></script>
+  <script type="module" src="game.js"></script>
 </body>
 </html>
