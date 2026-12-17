@@ -4,341 +4,547 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>METRO PLAYER 3D</title>
-
+<title>METRO PLAYER 3D ULTIMATE V40</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080d16;color:white;font-family:Arial;overflow:hidden}
-#menu{padding:20px;height:100vh;overflow:auto}
-input{padding:12px;width:100%;margin:6px 0}
-button{padding:13px;background:#087fd1;color:white;border:0;border-radius:9px;font-weight:bold}
-.panel{background:#142238;padding:15px;border-radius:12px;margin:10px 0}
-#game{display:none}
-#view{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
-.hud{position:fixed;top:12px;left:12px;background:#101d30dd;padding:12px;border-radius:10px;z-index:2}
-.controls{position:fixed;bottom:20px;right:12px;display:flex;flex-direction:column;gap:9px;z-index:3}
-.controls button{width:100px;height:55px;font-size:16px}
-.speed{position:fixed;bottom:22px;left:12px;background:#101d30dd;padding:15px;border-radius:10px;z-index:2}
-#leave{position:fixed;top:12px;right:12px;z-index:4}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07101b;color:white;font-family:Arial,sans-serif}
+button,input{font:inherit}
+button{border:0;border-radius:10px;background:#087fc9;color:white;font-weight:bold;padding:13px;cursor:pointer;touch-action:manipulation}
+button:active{filter:brightness(1.3);transform:scale(.97)}
+#menu{position:absolute;inset:0;overflow:auto;padding:22px;background:radial-gradient(circle at top,#203c59,#07101b 70%)}
+.logo{font-size:30px;font-weight:900;letter-spacing:2px}
+.subtitle{color:#9bbbd3;letter-spacing:3px;font-size:12px}
+.panel{background:#14253a;border:1px solid #294763;border-radius:15px;padding:16px;margin:14px 0}
+input{width:100%;padding:13px;border-radius:9px;border:1px solid #49637c;background:#091625;color:white;margin:5px 0}
+#message{color:#ffd47a;min-height:20px}
+.server{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;background:#0b1929;border-radius:10px;margin-top:9px}
+.server small{display:block;color:#91a9bd;margin-top:4px}
+#game{display:none;position:absolute;inset:0}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;top:12px;left:12px;padding:12px 15px;background:#071522d9;border:1px solid #38536b;border-radius:12px;z-index:3;min-width:175px;font-size:13px;line-height:1.7}
+.hud strong{font-size:15px;letter-spacing:1px}
+.status{color:#68d6a0}
+#leave{position:absolute;top:12px;right:12px;z-index:5;background:#a52c3b}
+#cameraBtn{position:absolute;top:65px;right:12px;z-index:5;background:#314b67}
+#doorsBtn{position:absolute;top:118px;right:12px;z-index:5;background:#176b65}
+#hornBtn{position:absolute;top:171px;right:12px;z-index:5;background:#7456a6}
+.speedbox{position:absolute;left:12px;bottom:17px;background:#071522e8;border:1px solid #38536b;border-radius:13px;padding:12px 16px;z-index:4}
+.speednum{font-size:30px;font-weight:900}
+.speedunit{font-size:11px;color:#9eb5c9}
+.controls{position:absolute;right:12px;bottom:16px;display:flex;flex-direction:column;gap:9px;z-index:4}
+.controls button{width:112px;height:53px;font-size:15px;box-shadow:0 4px 12px #0008}
+#gas{background:#087fca}
+#brake{background:#b47720}
+#stop{background:#a52c3b}
+.help{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#071522b8;padding:7px 12px;border-radius:20px;color:#c6d5e2;font-size:11px;white-space:nowrap;pointer-events:none}
+@media(max-height:500px){
+.hud{font-size:11px;padding:7px}
+.controls{gap:5px}
+.controls button{height:42px}
+.speedbox{bottom:8px}
+}
 </style>
 </head>
-
 <body>
 
 <section id="menu">
-<h1>METRO PLAYER 3D</h1>
-<p>REMOTE METRO CONTROL</p>
+  <div class="logo">METRO PLAYER 3D</div>
+  <div class="subtitle">ULTIMATE V40 · REMOTE METRO CONTROL</div>
 
-<div class="panel">
-<h3>Авторизация</h3>
-<input id="username" placeholder="Имя пользователя">
-<input id="password" type="password" placeholder="Пароль">
-<button onclick="register()">Регистрация</button>
-<button onclick="login()">Войти</button>
-<p id="message"></p>
-</div>
+  <div class="panel">
+    <h3>Вход в систему</h3>
+    <input id="username" maxlength="20" placeholder="Имя пользователя" autocomplete="username">
+    <input id="password" type="password" placeholder="Пароль" autocomplete="current-password">
+    <button id="registerBtn">Регистрация</button>
+    <button id="loginBtn">Войти</button>
+    <p id="message"></p>
+  </div>
 
-<div class="panel">
-<h3>Игровые серверы</h3>
-<div id="servers"></div>
-</div>
+  <div class="panel">
+    <h3>Игровые серверы</h3>
+    <div id="servers"></div>
+  </div>
+  <p style="color:#7892aa;font-size:12px">METRO PLAYER 3D · Mobile Edition</p>
 </section>
 
 <section id="game">
-<canvas id="view"></canvas>
+  <canvas id="view"></canvas>
 
-<div class="hud">
-<b>METRO PLAYER 3D</b>
-<div>Сервер №<span id="server">1</span></div>
-<div>Камера: сзади</div>
-</div>
+  <div class="hud">
+    <strong>METRO PLAYER 3D</strong>
+    <div>Сервер №<span id="serverNumber">1</span></div>
+    <div>Камера: <span id="cameraLabel">Снаружи</span></div>
+    <div>Состояние: <span id="trainStatus" class="status">Готов</span></div>
+    <div>Двери: <span id="doorStatus">Закрыты</span></div>
+  </div>
 
-<button id="leave" onclick="leave()">Выйти</button>
+  <button id="leave">ВЫЙТИ</button>
+  <button id="cameraBtn">КАМЕРА</button>
+  <button id="doorsBtn">ДВЕРИ</button>
+  <button id="hornBtn">ГУДОК</button>
 
-<div class="speed">
-Скорость: <b id="speed">0</b> км/ч
-</div>
+  <div class="speedbox">
+    <div class="speedunit">СКОРОСТЬ</div>
+    <div><span class="speednum" id="speed">0</span> <span class="speedunit">км/ч</span></div>
+  </div>
 
-<div class="controls">
-<button onclick="accelerate()">+ ГАЗ</button>
-<button onclick="brake()">ТОРМОЗ</button>
-<button onclick="stopTrain()">СТОП</button>
-</div>
+  <div class="controls">
+    <button id="gas">▲ ГАЗ</button>
+    <button id="brake">▼ ТОРМОЗ</button>
+    <button id="stop">■ СТОП</button>
+  </div>
+  <div class="help">Управляй поездом кнопками справа</div>
 </section>
-
-<script>
-let users=JSON.parse(localStorage.getItem("metro_users")||"{}");
-let current=null;
-let trainSpeed=0;
-
-function register(){
-const n=document.getElementById("username").value.trim();
-const p=document.getElementById("password").value;
-
-if(!n||!p){
-message.textContent="Заполни поля";
-return;
-}
-if(users[n]){
-message.textContent="Имя занято";
-return;
-}
-
-users[n]=p;
-localStorage.setItem("metro_users",JSON.stringify(users));
-message.textContent="Регистрация выполнена";
-}
-
-function login(){
-const n=username.value.trim();
-const p=password.value;
-
-if(users[n]!==p){
-message.textContent="Неверный логин или пароль";
-return;
-}
-
-current=n;
-message.textContent="Вход выполнен";
-}
-
-function join(id){
-if(!current){
-message.textContent="Сначала войди";
-return;
-}
-
-document.getElementById("server").textContent=id;
-document.getElementById("menu").style.display="none";
-document.getElementById("game").style.display="block";
-
-requestAnimationFrame(()=>{
-window.start3D();
-});
-}
-
-function leave(){
-trainSpeed=0;
-document.getElementById("game").style.display="none";
-document.getElementById("menu").style.display="block";
-window.stop3D();
-}
-
-function accelerate(){
-trainSpeed=Math.min(80,trainSpeed+5);
-}
-
-function brake(){
-trainSpeed=Math.max(0,trainSpeed-5);
-}
-
-function stopTrain(){
-trainSpeed=0;
-}
-
-for(let i=1;i<=4;i++){
-servers.innerHTML+=`
-<div class="panel">
-Сервер №${i}
-<button onclick="join(${i})">Играть</button>
-</div>`;
-}
-</script>
 
 <script type="module">
 import * as THREE from
 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
-let scene,camera,renderer,train;
-let running=false;
-let lastTime=0;
+const $ = id => document.getElementById(id);
 
-window.start3D=function(){
+const menu = $('menu');
+const game = $('game');
+const canvas = $('view');
 
-if(running)return;
+let users = {};
+try {
+  users = JSON.parse(localStorage.getItem('metro_users') || '{}');
+} catch(e) {
+  users = {};
+}
 
-try{
-const canvas=document.getElementById("view");
+let currentUser = null;
+let trainSpeed = 0;
+let targetSpeed = 0;
+let running = false;
+let firstPerson = false;
+let doorsOpen = false;
+let doorAmount = 0;
+let scene, camera, renderer, train;
+let world, wheels = [], movingObjects = [];
+let animationFrame = 0;
+let lastTime = 0;
+let hornTimer = null;
 
-scene=new THREE.Scene();
-scene.background=new THREE.Color(0x101824);
-scene.fog=new THREE.Fog(0x101824,30,150);
+function message(text) {
+  $('message').textContent = text;
+}
 
-camera=new THREE.PerspectiveCamera(
-70,innerWidth/innerHeight,0.1,600
-);
+$('registerBtn').addEventListener('click', () => {
+  const name = $('username').value.trim();
+  const pass = $('password').value;
 
-renderer=new THREE.WebGLRenderer({
-canvas:canvas,
-antialias:true
+  if (!name || !pass) return message('Заполни оба поля.');
+  if (pass.length < 4) return message('Пароль должен содержать минимум 4 символа.');
+  if (users[name]) return message('Это имя уже занято.');
+
+  users[name] = pass;
+  localStorage.setItem('metro_users', JSON.stringify(users));
+  message('Регистрация выполнена. Теперь войди.');
 });
 
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-renderer.setSize(innerWidth,innerHeight);
+$('loginBtn').addEventListener('click', () => {
+  const name = $('username').value.trim();
+  const pass = $('password').value;
 
-scene.add(new THREE.HemisphereLight(0xb8d9ff,0x25202a,2));
+  if (users[name] !== pass) return message('Неверное имя или пароль.');
 
-const light=new THREE.DirectionalLight(0xffffff,2);
-light.position.set(5,15,10);
-scene.add(light);
-
-// Пол
-const floor=new THREE.Mesh(
-new THREE.BoxGeometry(12,0.5,600),
-new THREE.MeshStandardMaterial({color:0x333943})
-);
-floor.position.set(0,-0.5,-200);
-scene.add(floor);
-
-// Стены
-const wallMaterial=new THREE.MeshStandardMaterial({color:0x293342});
-
-for(const x of [-5,5]){
-const wall=new THREE.Mesh(
-new THREE.BoxGeometry(0.5,7,600),
-wallMaterial
-);
-wall.position.set(x,3,-200);
-scene.add(wall);
-}
-
-// Потолок
-const roof=new THREE.Mesh(
-new THREE.BoxGeometry(10,0.4,600),
-new THREE.MeshStandardMaterial({color:0x182333})
-);
-roof.position.set(0,6.5,-200);
-scene.add(roof);
-
-// Рельсы
-const railMaterial=new THREE.MeshStandardMaterial({
-color:0xaeb8c5,
-metalness:0.8,
-roughness:0.3
+  currentUser = name;
+  message('Вход выполнен: ' + name);
 });
 
-for(const x of [-1.1,1.1]){
-const rail=new THREE.Mesh(
-new THREE.BoxGeometry(0.13,0.15,600),
-railMaterial
-);
-rail.position.set(x,-0.05,-200);
-scene.add(rail);
+for (let i = 1; i <= 4; i++) {
+  const item = document.createElement('div');
+  item.className = 'server';
+  item.innerHTML = `
+    <div><b>Сервер №${i}</b><small>METRO WORLD · Онлайн-сцена</small></div>
+    <button type="button">ИГРАТЬ</button>
+  `;
+  item.querySelector('button').addEventListener('click', () => join(i));
+  $('servers').appendChild(item);
 }
 
-// Шпалы
-const sleeperMaterial=new THREE.MeshStandardMaterial({color:0x655044});
+function join(id) {
+  if (!currentUser) {
+    message('Сначала зарегистрируйся или войди.');
+    return;
+  }
 
-for(let z=5;z>-550;z-=2){
-const sleeper=new THREE.Mesh(
-new THREE.BoxGeometry(3,0.16,0.4),
-sleeperMaterial
-);
-sleeper.position.set(0,-0.12,z);
-scene.add(sleeper);
+  $('serverNumber').textContent = id;
+  menu.style.display = 'none';
+  game.style.display = 'block';
+
+  try {
+    start3D();
+  } catch(error) {
+    console.error(error);
+    message('Не удалось запустить 3D. Проверь поддержку WebGL.');
+  }
 }
 
-// Поезд
-train=new THREE.Group();
-scene.add(train);
-
-function part(w,h,d,x,y,z,color){
-const mesh=new THREE.Mesh(
-new THREE.BoxGeometry(w,h,d),
-new THREE.MeshStandardMaterial({
-color:color,
-metalness:0.3,
-roughness:0.4
-})
-);
-mesh.position.set(x,y,z);
-train.add(mesh);
-return mesh;
+function leaveGame() {
+  stop3D();
+  game.style.display = 'none';
+  menu.style.display = 'block';
+  trainSpeed = 0;
+  targetSpeed = 0;
 }
 
-part(2.5,2.5,8,0,1.4,0,0xc7d0da);
-part(2.4,0.2,7.8,0,2.75,0,0x25394d);
-part(2.35,1.1,0.15,0,2,-4.05,0x152f49);
-part(1.9,0.75,0.08,0,2.05,-4.15,0x3e9ec4);
+$('leave').addEventListener('click', leaveGame);
 
-for(const z of [-2.8,-0.8,1.2,3]){
-for(const x of [-1.27,1.27]){
-part(0.06,0.9,1.1,x,2,z,0x367eaa);
-}
+function material(color, metalness=0.1, roughness=0.65) {
+  return new THREE.MeshStandardMaterial({
+    color, metalness, roughness
+  });
 }
 
-part(2.3,0.35,7.5,0,0.15,0,0x26374a);
-
-// Фары
-for(const x of [-0.8,0.8]){
-const lamp=new THREE.Mesh(
-new THREE.BoxGeometry(0.3,0.3,0.1),
-new THREE.MeshBasicMaterial({color:0xfff2b0})
-);
-lamp.position.set(x,0.9,-4.14);
-train.add(lamp);
+function box(parent, w, h, d, x, y, z, mat, name='') {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d), mat
+  );
+  mesh.position.set(x,y,z);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
 }
 
-// Колёса
-for(const z of [-2.7,2.7]){
-for(const x of [-1.25,1.25]){
-const wheel=new THREE.Mesh(
-new THREE.CylinderGeometry(0.4,0.4,0.18,20),
-new THREE.MeshStandardMaterial({color:0x151515,metalness:0.6})
-);
-wheel.rotation.z=Math.PI/2;
-wheel.position.set(x,0.1,z);
-train.add(wheel);
-}
-}
-
-train.position.set(0,0,0);
-
-running=true;
-lastTime=0;
-animate(0);
-
-console.log("METRO 3D STARTED");
-
-}catch(error){
-console.error("METRO 3D ERROR:",error);
-}
-};
-
-window.stop3D=function(){
-running=false;
-};
-
-function animate(time){
-if(!running)return;
-
-requestAnimationFrame(animate);
-
-const dt=lastTime?Math.min((time-lastTime)/1000,0.05):0;
-lastTime=time;
-
-if(train){
-train.position.z-=trainSpeed*dt*0.35;
-
-camera.position.set(
-0,4,train.position.z+10
-);
-
-camera.lookAt(0,1,train.position.z-5);
+function cylinder(parent, radius, length, x, y, z, mat) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius,radius,length,24),
+    mat
+  );
+  mesh.rotation.z = Math.PI/2;
+  mesh.position.set(x,y,z);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
 }
 
-document.getElementById("speed").textContent=
-Math.round(trainSpeed);
+function makeTrain() {
+  train = new THREE.Group();
+  scene.add(train);
 
-renderer.render(scene,camera);
+  const body = material(0xc5d1dc,0.45,0.32);
+  const dark = material(0x172b40,0.5,0.3);
+  const glass = new THREE.MeshStandardMaterial({
+    color:0x123d59, metalness:0.65, roughness:0.15,
+    emissive:0x071c2b
+  });
+  const blue = material(0x087db3,0.35,0.3);
+  const rubber = material(0x15191e,0.2,0.75);
+  const metal = material(0x9daab5,0.8,0.25);
+  const lightMat = new THREE.MeshStandardMaterial({
+    color:0xffedb0, emissive:0xffb83d, emissiveIntensity:2
+  });
+
+  // Корпус и крыша
+  box(train,2.85,2.55,9.2,0,1.65,0,body);
+  box(train,2.9,0.18,8.9,0,2.98,0,dark);
+  box(train,2.55,0.13,8.7,0,0.36,0,dark);
+  box(train,2.87,0.18,9.0,0,0.43,0,blue);
+
+  // Нижние технические панели
+  for (let z of [-2.9,-1.1,0.9,2.9]) {
+    box(train,0.08,0.48,0.9,1.445,0.65,z,metal);
+    box(train,0.08,0.48,0.9,-1.445,0.65,z,metal);
+  }
+
+  // Передняя часть
+  box(train,2.55,1.08,0.12,0,2.17,-4.64,dark);
+  box(train,2.18,0.72,0.055,0,2.23,-4.72,glass);
+  box(train,0.08,0.95,0.09,0,2.17,-4.75,metal);
+  box(train,2.4,0.16,0.15,0,1.55,-4.68,blue);
+
+  // Фары
+  for (const x of [-1.0,1.0]) {
+    const lamp = box(train,0.28,0.25,0.12,x,1.15,-4.72,lightMat);
+    const glow = new THREE.PointLight(0xffd98a,2,13);
+    glow.position.set(x,1.2,-5);
+    train.add(glow);
+  }
+
+  // Задняя часть
+  box(train,2.55,1.0,0.12,0,2.1,4.64,dark);
+  box(train,2.1,0.55,0.06,0,2.18,4.72,glass);
+
+  // Боковые окна
+  for (const side of [-1,1]) {
+    for (let z of [-3.4,-2.05,-0.7,0.7,2.05,3.4]) {
+      box(train,0.045,0.85,0.92,side*1.437,2.15,z,glass);
+      box(train,0.055,0.07,0.99,side*1.45,2.61,z,metal);
+      box(train,0.055,0.07,0.99,side*1.45,1.68,z,metal);
+    }
+
+    // Двери
+    for (let z of [-1.4,1.4]) {
+      const left = box(train,0.07,1.85,0.48,side*1.46,1.52,z-0.25,blue,'door');
+      const right = box(train,0.07,1.85,0.48,side*1.46,1.52,z+0.25,blue,'door');
+      left.userData.openX = side*1.95;
+      right.userData.openX = side*1.95;
+      movingObjects.push(left,right);
+      box(train,0.08,1.95,0.055,side*1.47,1.52,z,metal);
+    }
+  }
+
+  // Колёсные тележки и колёса
+  for (let z of [-3.0,3.0]) {
+    box(train,2.35,0.22,1.25,0,0.35,z,dark);
+    for (const x of [-1.27,1.27]) {
+      const wheel = cylinder(train,0.43,0.2,x,0.2,z, rubber);
+      wheels.push(wheel);
+      const hub = cylinder(train,0.19,0.22,x,0.2,z,metal);
+    }
+  }
+
+  // Кабина машиниста
+  box(train,0.08,0.65,0.7,-0.95,1.95,-3.9,dark);
+  box(train,0.08,0.65,0.7,0.95,1.95,-3.9,dark);
+  box(train,1.2,0.12,0.55,0,1.15,-3.75,dark);
+  box(train,0.65,0.07,0.35,0,1.25,-3.75,blue);
+
+  // Декоративная полоса
+  box(train,0.035,0.23,8.8,1.455,1.25,0,blue);
+  box(train,0.035,0.23,8.8,-1.455,1.25,0,blue);
+
+  // Номер состава
+  box(train,0.7,0.23,0.04,0,2.72,-4.75,lightMat);
+
+  train.position.set(0,0,0);
 }
 
-window.addEventListener("resize",()=>{
-if(!camera||!renderer)return;
+function makeTunnel() {
+  world = new THREE.Group();
+  scene.add(world);
 
-camera.aspect=innerWidth/innerHeight;
-camera.updateProjectionMatrix();
-renderer.setSize(innerWidth,innerHeight);
+  const wallMat = material(0x303c4a,0.15,0.85);
+  const roofMat = material(0x202c3a,0.2,0.8);
+  const floorMat = material(0x30343a,0.05,0.95);
+  const railMat = material(0x9caab6,0.85,0.25);
+  const sleeperMat = material(0x51483f);
+  const platformMat = material(0x454f5b);
+  const yellow = material(0xe5b94e);
+
+  // Тоннель
+  box(world,12,0.35,620,0,-0.65,-280,floorMat);
+  box(world,0.45,7.5,620,-5.8,3,-280,wallMat);
+  box(world,0.45,7.5,620,5.8,3,-280,wallMat);
+  box(world,12,0.4,620,0,6.8,-280,roofMat);
+
+  // Платформы по краям
+  box(world,1.5,0.65,620,4.55,-0.05,-280,platformMat);
+  box(world,1.5,0.65,620,-4.55,-0.05,-280,platformMat);
+  box(world,0.08,0.04,620,3.8,0.29,-280,yellow);
+  box(world,0.08,0.04,620,-3.8,0.29,-280,yellow);
+
+  // Рельсы
+  for (const x of [-1.05,1.05]) {
+    box(world,0.14,0.16,620,x,-0.27,-280,railMat);
+  }
+
+  // Шпалы
+  for (let z=15; z>-590; z-=2.1) {
+    const sleeper = box(world,3.2,0.15,0.38,0,-0.31,z,sleeperMat);
+    movingObjects.push(sleeper);
+  }
+
+  // Секции стен, лампы и указатели
+  for (let z=0; z>-590; z-=24) {
+    for (const side of [-1,1]) {
+      const lamp = new THREE.PointLight(0xb6d9ff,1.5,16);
+      lamp.position.set(side*4.8,5.9,z);
+      world.add(lamp);
+
+      const housing = box(world,0.45,0.12,1.1,side*4.8,6.45,z,
+        material(0x9db3c8));
+      const sign = box(world,0.08,0.65,2.5,side*5.47,4.1,z,
+        material(0x12608b));
+      movingObjects.push(housing,sign);
+    }
+  }
+
+  // Повторяющиеся указатели станций
+  for (let z=-100; z>-590; z-=150) {
+    const board = box(world,0.12,0.85,3.6,4.8,4.8,z,
+      material(0x087fbb));
+    movingObjects.push(board);
+  }
+}
+
+function start3D() {
+  if (running) return;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x101b28);
+  scene.fog = new THREE.Fog(0x101b28,35,175);
+
+  camera = new THREE.PerspectiveCamera(
+    72,window.innerWidth/window.innerHeight,0.1,700
+  );
+
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias:true,
+    powerPreference:'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5));
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+
+  const hemi = new THREE.HemisphereLight(0xbddcff,0x252b35,2.1);
+  scene.add(hemi);
+
+  const mainLight = new THREE.DirectionalLight(0xffffff,2.1);
+  mainLight.position.set(5,12,8);
+  mainLight.castShadow = true;
+  mainLight.shadow.mapSize.set(1024,1024);
+  scene.add(mainLight);
+
+  makeTunnel();
+  makeTrain();
+
+  running = true;
+  lastTime = 0;
+  animationFrame = requestAnimationFrame(animate);
+}
+
+function updateCamera() {
+  if (firstPerson) {
+    camera.position.set(0,2.15,-2.9);
+    camera.lookAt(0,2.0,-12);
+  } else {
+    camera.position.set(0,4.7,10.5);
+    camera.lookAt(0,1.4,-5);
+  }
+}
+
+function animate(time) {
+  if (!running) return;
+
+  animationFrame = requestAnimationFrame(animate);
+
+  const dt = lastTime ? Math.min((time-lastTime)/1000,0.05) : 0;
+  lastTime = time;
+
+  // Плавное ускорение и торможение
+  trainSpeed += (targetSpeed-trainSpeed)*Math.min(1,dt*1.5);
+  if (Math.abs(targetSpeed-trainSpeed)<0.1) trainSpeed=targetSpeed;
+
+  const movement = trainSpeed * dt * 0.18;
+
+  // Движение шпал и тоннельных деталей
+  for (const obj of movingObjects) {
+    obj.position.z += movement;
+    if (obj.position.z > 16) obj.position.z -= 600;
+  }
+
+  // Вращение колёс
+  for (const wheel of wheels) {
+    wheel.rotation.x += movement*2.5;
+  }
+
+  // Камера
+  updateCamera();
+
+  $('speed').textContent = Math.round(trainSpeed);
+  $('trainStatus').textContent =
+    trainSpeed > 1 ? 'Движется' : 'Остановлен';
+
+  renderer.render(scene,camera);
+}
+
+function stop3D() {
+  running = false;
+  cancelAnimationFrame(animationFrame);
+
+  if (renderer) {
+    renderer.dispose();
+    renderer = null;
+  }
+
+  scene = null;
+  camera = null;
+  train = null;
+  world = null;
+  wheels = [];
+  movingObjects = [];
+  lastTime = 0;
+}
+
+function setSpeed(value) {
+  if (!running) return;
+  targetSpeed = Math.max(0,Math.min(100,value));
+}
+
+$('gas').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  setSpeed(100);
+});
+$('gas').addEventListener('pointerup', () => setSpeed(trainSpeed+12));
+$('gas').addEventListener('pointercancel', () => setSpeed(trainSpeed+12));
+$('gas').addEventListener('pointerleave', () => setSpeed(trainSpeed+12));
+
+$('brake').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  setSpeed(0);
+});
+
+$('stop').addEventListener('click', () => {
+  setSpeed(0);
+  trainSpeed = 0;
+  $('speed').textContent = '0';
+});
+
+$('cameraBtn').addEventListener('click', () => {
+  firstPerson = !firstPerson;
+  $('cameraLabel').textContent = firstPerson ? 'Из кабины' : 'Снаружи';
+});
+
+$('doorsBtn').addEventListener('click', () => {
+  if (trainSpeed > 1) {
+    $('doorStatus').textContent = 'Нельзя на ходу!';
+    return;
+  }
+
+  doorsOpen = !doorsOpen;
+  $('doorStatus').textContent = doorsOpen ? 'Открыты' : 'Закрыты';
+
+  // Анимация створок
+  if (train) {
+    for (const door of movingObjects) {
+      if (door.name === 'door') {
+        door.position.x = door.userData.openX *
+          (doorsOpen ? 1 : 0);
+      }
+    }
+  }
+});
+
+$('hornBtn').addEventListener('click', () => {
+  $('trainStatus').textContent = 'Гудок!';
+  clearTimeout(hornTimer);
+  hornTimer = setTimeout(() => {
+    if (running) $('trainStatus').textContent =
+      trainSpeed > 1 ? 'Движется' : 'Остановлен';
+  },1000);
+});
+
+window.addEventListener('resize', () => {
+  if (!camera || !renderer) return;
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    targetSpeed = 0;
+  }
 });
 
 </script>
