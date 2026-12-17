@@ -1,66 +1,43 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    <meta name="theme-color" content="#080e18">
-    <title>METRO PLAYER 3D ULTIMATE</title>
-
-    <link rel="stylesheet" href="style.css">
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>METRO PLAYER 3D</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <canvas id="world"></canvas>
 
-    <canvas id="world"></canvas>
+  <div class="top-panel">
+    <div class="game-title">METRO PLAYER <span>3D</span></div>
+    <div class="location">СТАНЦИЯ · ПЛАТФОРМА</div>
+  </div>
 
-    <div class="metro-ui">
+  <div class="status-panel">
+    <div>РЕЖИМ: <b id="mode">ПАССАЖИР</b></div>
+    <div>СКОРОСТЬ: <b id="speed">0 км/ч</b></div>
+  </div>
 
-        <div class="top-panel">
-            <div class="metro-title">METRO PLAYER <span>3D</span></div>
-            <div class="metro-subtitle">ULTIMATE EDITION</div>
-
-            <div class="info-row">
-                <span>СТАНЦИЯ</span>
-                <b>ЦЕНТРАЛЬНАЯ</b>
-            </div>
-
-            <div class="info-row">
-                <span>СТАТУС</span>
-                <b id="status">ЗАГРУЗКА...</b>
-            </div>
-        </div>
-
-        <div class="camera-button">
-            <button id="cameraToggle">1 ЛИЦО</button>
-        </div>
-
-        <div class="bottom-panel">
-            <div class="player-info">
-                <span>ИГРОК</span>
-                <b>МАШИНИСТ</b>
-            </div>
-
-            <div class="speed-info">
-                <span>СКОРОСТЬ</span>
-                <b id="speed">0 км/ч</b>
-            </div>
-        </div>
-
-        <div class="mobile-controls">
-            <div class="direction-pad">
-                <button data-move="forward" class="up">▲</button>
-                <div class="middle-controls">
-                    <button data-move="left">◀</button>
-                    <button data-move="back">▼</button>
-                    <button data-move="right">▶</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="version">METRO WORLD · V3</div>
+  <div class="controls">
+    <div class="movement">
+      <button data-move="forward">▲</button>
+      <div>
+        <button data-move="left">◀</button>
+        <button data-move="back">▼</button>
+        <button data-move="right">▶</button>
+      </div>
     </div>
+    <div class="right-controls">
+      <button id="cameraToggle">КАМЕРА</button>
+      <button id="jumpButton">ПРЫЖОК</button>
+    </div>
+  </div>
 
-    <script src="game.js"></script>
+  <div id="message">METRO PLAYER 3D</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>
